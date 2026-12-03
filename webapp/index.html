@@ -160,6 +160,7 @@
   .pill{font-size:11px;padding:2px 8px;border-radius:20px;font-weight:500;margin-left:6px;letter-spacing:.03em}
   .pill.pending{border:1px solid rgba(207,174,110,.45);color:var(--kin)}
   .pill.active{border:1px solid rgba(159,194,126,.45);color:var(--matcha)}
+  .pill.expired{border:1px solid rgba(207,174,110,.45);color:var(--kin)}
   .pill.blocked{border:1px solid rgba(226,65,43,.5);color:var(--red)}
   .mini{height:34px;padding:0 12px;border-radius:10px;font-size:13px;font-weight:600}
   .mini.ok{background:#e9d7a8;color:#1a1206}
@@ -168,6 +169,23 @@
   .stat{border-radius:18px;padding:14px 10px;text-align:center}
   .stat b{display:block;font-size:24px;font-weight:600}
   .stat small{color:var(--muted);font-size:11.5px;letter-spacing:.06em}
+
+  /* Premium */
+  .prem{border-radius:var(--r);padding:16px 18px;margin:-10px 0 26px;display:flex;align-items:center;gap:14px}
+  .prem .star{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;
+    border:1px solid rgba(212,175,98,.5);color:var(--shu);font:600 18px/1 var(--mincho)}
+  .prem .t{flex:1;min-width:0}
+  .prem .t b{display:block;font-size:12px;letter-spacing:.22em;color:var(--shu);font-weight:600}
+  .prem .t span{font-size:13.5px;color:var(--text)}
+  .prem .t small{display:block;font-size:12px;color:var(--muted)}
+  .plans{display:flex;gap:10px;margin-top:4px}
+  .plans .btn{height:46px;font-size:14px}
+  .exp-date{font-size:12px;color:var(--muted);margin-left:6px}
+  .acts{display:flex;gap:6px;width:100%}
+  .acts .mini{flex:1;height:36px}
+  .acts:empty{display:none}
+  .mini.gold{border:1px solid rgba(212,175,98,.5);color:var(--shu)}
+  .user{flex-wrap:wrap}
 
   /* нижняя панель */
   .tabbar{position:fixed;left:16px;right:16px;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:6px;
@@ -212,6 +230,12 @@
     <button class="btn ghost full" onclick="evLoad()">Проверить снова</button></div>
 </section>
 
+<section id="s-expired" hidden>
+  <div class="center glass" style="border-radius:var(--r);margin-top:40px;padding:40px 20px 24px"><div class="big">期</div><h2>Premium закончился</h2>
+    <p id="expired-text">Ключи приостановлены.</p>
+    <div class="plans" id="expired-plans"></div></div>
+</section>
+
 <section id="s-blocked" hidden>
   <div class="center"><div class="big">閉</div><h2>Доступ закрыт</h2>
     <p>Обратитесь к администратору.</p></div>
@@ -224,6 +248,8 @@
     <h2 id="hero-title">Выберите страну</h2>
     <p id="hero-sub">Ключ создаётся за пару секунд</p>
   </div>
+
+  <div class="prem glass" id="prem" hidden></div>
 
   <h3>Страны <span>国</span></h3>
   <div class="grid" id="servers"></div>
@@ -327,6 +353,13 @@ async function evLoad(){
 
   if(u.status === 'pending'){ evShow('#s-pending'); return; }
   if(u.status === 'blocked'){ evShow('#s-blocked'); return; }
+  if(u.status === 'expired'){
+    $('#expired-text').textContent = (u.expires_text ? 'Действовал до ' + u.expires_text + '. ' : '') +
+      (state.me.plans.length ? 'Продлите — доступ вернётся сразу после оплаты.' : 'Чтобы продлить, напишите администратору.');
+    $('#expired-plans').innerHTML = plansHtml(state.me.plans);
+    evShow('#s-expired'); return;
+  }
+  renderPremium();
 
   $('#tabbar').hidden = !state.me.is_admin;
   if(!state.selected){
@@ -342,6 +375,35 @@ async function evLoad(){
 async function loadStatus(){
   try { state.status = await evApi('/api/status'); renderServers(); } catch(e){}
 }
+
+/* ---------- Premium ---------- */
+function plansHtml(plans){
+  return plans.map(p => `<button class="btn ${p.days === 30 ? 'ghost' : 'primary'}" data-buy="${p.days}">
+    ${p.days === 30 ? '30 дней' : '1 год'} · ${p.stars} ★</button>`).join('');
+}
+function renderPremium(){
+  const u = state.me.user, box = $('#prem');
+  const when = u.expires_at ? `до ${evEsc(u.expires_text)}` : 'бессрочно';
+  const left = u.expires_at ? `осталось ${u.days_left} ${plural(u.days_left)}` : 'без ограничений по сроку';
+  box.innerHTML = `<div class="star">金</div><div class="t"><b>PREMIUM</b><span>${when}</span><small>${left}</small></div>` +
+    (state.me.plans.length ? `<button class="mini gold" data-buy="${state.me.plans[0].days}">Продлить</button>` : '');
+  box.hidden = false;
+}
+function plural(n){ n = Math.abs(n) % 100; const k = n % 10;
+  return (n > 10 && n < 20) ? 'дней' : k === 1 ? 'день' : (k >= 2 && k <= 4) ? 'дня' : 'дней'; }
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-buy]'); if(!b) return;
+  evTap(); b.disabled = true;
+  try {
+    const r = await evApi('/api/invoice/' + b.dataset.buy, 'POST');
+    if(tg && tg.openInvoice){
+      tg.openInvoice(r.link, status => {
+        if(status === 'paid'){ evHaptic('success'); evToast('Premium продлён · 金'); setTimeout(evLoad, 1500); }
+      });
+    } else evOpenLink(r.link);
+  } catch(err){ evHaptic('error'); evToast(err.message); }
+  b.disabled = false;
+});
 
 /* ---------- servers ---------- */
 function renderServers(){
@@ -485,7 +547,7 @@ $('#tabbar').addEventListener('click', e => {
   evTap(); switchTab(b.dataset.tab);
 });
 
-const STATUS_RU = { pending: 'ждёт', active: 'активен', blocked: 'заблокирован' };
+const STATUS_RU = { pending: 'ждёт', active: 'premium', expired: 'истёк', blocked: 'блок' };
 async function loadUsers(){
   $('#users').innerHTML = '<div class="spinner" style="margin:24px auto"></div>';
   let users;
@@ -494,7 +556,7 @@ async function loadUsers(){
 
   const count = st => users.filter(u => u.status === st).length;
   $('#stats').innerHTML = `
-    <div class="stat glass"><b>${count('active')}</b><small>активных</small></div>
+    <div class="stat glass"><b>${count('active')}</b><small>premium</small></div>
     <div class="stat glass"><b style="color:var(--kin)">${count('pending')}</b><small>ждут</small></div>
     <div class="stat glass"><b>${users.reduce((a, u) => a + u.keys, 0)}</b><small>ключей</small></div>`;
 
@@ -502,13 +564,16 @@ async function loadUsers(){
   $('#users').innerHTML = users.map(u => {
     let actions = '';
     if(!u.is_admin){
-      if(u.status !== 'active') actions += `<button class="mini ok" data-uid="${u.id}" data-act="approve">${u.status === 'pending' ? 'Одобрить' : 'Вернуть'}</button>`;
-      if(u.status !== 'blocked') actions += `<button class="mini no" data-uid="${u.id}" data-act="block">${u.status === 'pending' ? 'Отклонить' : 'Блок'}</button>`;
+      const g = (d, t) => `<button class="mini gold" data-uid="${u.id}" data-act="grant-${d}">${t}</button>`;
+      if(u.status === 'blocked') actions = g(30, 'Вернуть');
+      else actions = g(30, u.status === 'pending' ? '30 дн' : '+30') + g(365, u.status === 'pending' ? 'Год' : '+год') + g(0, '∞') +
+        `<button class="mini no" data-uid="${u.id}" data-act="block">${u.status === 'pending' ? 'Нет' : 'Блок'}</button>`;
     }
+    const exp = (u.status === 'active' || u.status === 'expired') ? (u.expires_at ? 'до ' + evEsc(u.expires_text) : '∞') : '';
     return `<div class="user">
       <div class="info"><b>${evEsc(u.name || 'Без имени')}${u.is_admin ? ' <span style="font-family:var(--mincho);color:var(--shu)">主</span>' : ''}<span class="pill ${u.status}">${STATUS_RU[u.status] || u.status}</span></b>
-        <small>${u.username ? '@' + evEsc(u.username) + ' · ' : ''}ключей: ${u.keys}</small></div>
-      <div class="row" style="gap:6px;flex:none">${actions}</div>
+        <small>${u.username ? '@' + evEsc(u.username) + ' · ' : ''}ключей: ${u.keys}${exp ? ' · ' + exp : ''}</small></div>
+      <div class="acts">${actions}</div>
     </div>`;
   }).join('');
 }
@@ -517,7 +582,7 @@ $('#users').addEventListener('click', async e => {
   b.disabled = true;
   try {
     await evApi(`/api/admin/users/${b.dataset.uid}/${b.dataset.act}`, 'POST');
-    evHaptic('success'); evToast(b.dataset.act === 'approve' ? 'Доступ открыт' : 'Пользователь заблокирован');
+    evHaptic('success'); evToast(b.dataset.act === 'block' ? 'Заблокирован' : (b.dataset.act === 'grant-0' ? 'Premium навсегда · 金' : 'Premium продлён · 金'));
     loadUsers();
   } catch(err){ evHaptic('error'); evToast(err.message); b.disabled = false; }
 });

@@ -1,43 +1,72 @@
 import html
+import logging
+from pathlib import Path
 
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, FSInputFile, Message, PreCheckoutQuery
 
+from . import texts
 from .core import AccessDenied, VPNService
-from .keyboards import open_app_kb
+from .keyboards import buy_kb, buy_rows, open_app_kb
 
-STATUS_LABEL = {"pending": "⏳", "active": "✅", "blocked": "⛔"}
+log = logging.getLogger(__name__)
+WELCOME_IMG = Path(__file__).parent / "assets" / "welcome.jpg"
+STATUS_LABEL = {"pending": "⏳", "active": "✦", "expired": "⌛", "blocked": "⛔"}
 
 
 def build_router(svc: VPNService) -> Router:
     router = Router()
     url = svc.settings.webapp_url
+    st = svc.settings
+    welcome_file_id: dict[str, str] = {}   # кэш загруженной картинки
+
+    async def send_card(m: Message, text: str, markup=None):
+        """Картинка Elysium + подпись. Если картинки нет — просто текст."""
+        if WELCOME_IMG.exists():
+            photo = welcome_file_id.get("id") or FSInputFile(WELCOME_IMG)
+            try:
+                sent = await m.answer_photo(photo, caption=text, reply_markup=markup)
+                if sent.photo:
+                    welcome_file_id["id"] = sent.photo[-1].file_id
+                return
+            except Exception as e:  # noqa: BLE001
+                log.warning("Не удалось отправить картинку: %s", e)
+        await m.answer(text, reply_markup=markup)
 
     @router.message(CommandStart())
     async def start(m: Message):
         u = m.from_user
         user = await svc.register(u.id, u.username, u.full_name)
-        name = html.escape(u.first_name or "друг")
+        name = u.first_name or "друг"
         if user["status"] == "active":
-            await m.answer(
-                f"Привет, {name}! 👋\n\nЖми кнопку ниже: там выбор страны, твой ключ, "
-                f"QR-код и инструкция по подключению.",
-                reply_markup=open_app_kb(url))
+            await send_card(m, texts.welcome_active(name, user), open_app_kb(url))
         elif user["status"] == "pending":
-            await m.answer(
-                f"Привет, {name}! 👋\n\n⏳ Заявка на доступ отправлена администратору. "
-                f"Как только он её одобрит, я напишу.")
+            await send_card(m, texts.welcome_pending(name))
+        elif user["status"] == "expired":
+            await send_card(m, texts.welcome_expired(name, user, svc.can_buy),
+                            buy_kb(st.stars_month, st.stars_year))
         else:
-            await m.answer("⛔ Доступ к VPN закрыт.")
+            await send_card(m, texts.welcome_blocked())
 
     @router.message(Command("vpn"))
     async def vpn(m: Message):
         user = await svc.db.get_user(m.from_user.id)
         if user and user["status"] == "active":
-            await m.answer("Открыть приложение:", reply_markup=open_app_kb(url))
+            await m.answer(f"{texts.HEADER}\n\nВаш Elysium:", reply_markup=open_app_kb(url))
         else:
-            await m.answer("Сначала нажми /start")
+            await m.answer("Сначала нажмите /start")
+
+    @router.message(Command("premium"))
+    async def premium(m: Message):
+        user = await svc.db.get_user(m.from_user.id)
+        if not user or user["status"] in ("pending", "blocked"):
+            await m.answer("Сначала нажмите /start")
+            return
+        user = await svc.check_expiry(user)
+        rows = buy_rows(st.stars_month, st.stars_year) if svc.can_buy and not svc.is_admin(user["tg_id"]) else []
+        markup = open_app_kb(url, rows) if user["status"] == "active" else (buy_kb(st.stars_month, st.stars_year))
+        await m.answer(texts.premium_status(user, bool(rows), st.stars_month, st.stars_year), reply_markup=markup)
 
     @router.message(Command("users"))
     async def users(m: Message):
@@ -47,30 +76,65 @@ def build_router(svc: VPNService) -> Router:
         if not rows:
             await m.answer("Пользователей пока нет.")
             return
-        lines = [f"{STATUS_LABEL.get(r['status'], '')} {html.escape(r['full_name'] or '—')}"
-                 f"{' @' + html.escape(r['username']) if r['username'] else ''} "
-                 f"<code>{r['tg_id']}</code> · ключей: {r['keys_count']}" for r in rows[:50]]
-        await m.answer("👥 <b>Пользователи</b>\n\n" + "\n".join(lines) +
-                       "\n\nУправлять удобнее во вкладке «Админка» в приложении.",
-                       reply_markup=open_app_kb(url))
+        lines = []
+        for r in rows[:50]:
+            exp = ("∞" if r["expires_at"] is None else f"до {texts.fmt_date(r['expires_at'])}") \
+                if r["status"] in ("active", "expired") else ""
+            lines.append(f"{STATUS_LABEL.get(r['status'], '')} {html.escape(r['full_name'] or '—')}"
+                         f"{' @' + html.escape(r['username']) if r['username'] else ''} · {exp}")
+        await m.answer("✦ <b>Участники Elysium</b>\n" + texts.LINE + "\n" + "\n".join(lines) +
+                       "\n\nСроки удобнее менять во вкладке «Админка».", reply_markup=open_app_kb(url))
 
+    # ---------- админ: заявки ----------
     @router.callback_query(F.data.startswith("adm:"))
     async def admin_action(cb: CallbackQuery):
         if not svc.is_admin(cb.from_user.id):
             await cb.answer("Нет доступа", show_alert=True)
             return
-        _, action, raw_id = cb.data.split(":")
-        status = "active" if action == "approve" else "blocked"
+        parts = cb.data.split(":")
+        action, uid = parts[1], int(parts[2])
+        days = int(parts[3]) if len(parts) > 3 else st.default_days
         try:
-            user = await svc.set_status(int(raw_id), status)
+            if action in ("grant", "approve"):
+                user = await svc.grant(uid, days)
+                mark = f"✦ Открыт Premium: {texts.plan_title(days)}"
+            else:
+                user = await svc.block(uid)
+                mark = "Отклонено"
         except AccessDenied as e:
             await cb.answer(str(e), show_alert=True)
             return
         if not user:
             await cb.answer("Пользователь не найден", show_alert=True)
             return
-        mark = "✅ Одобрено" if status == "active" else "⛔ Отклонено"
         await cb.message.edit_text(f"{cb.message.html_text}\n\n<b>{mark}</b>", reply_markup=None)
         await cb.answer(mark)
+
+    # ---------- оплата Telegram Stars ----------
+    @router.callback_query(F.data.startswith("buy:"))
+    async def buy(cb: CallbackQuery):
+        days = int(cb.data.split(":")[1])
+        user = await svc.db.get_user(cb.from_user.id)
+        if not svc.can_buy or not user or user["status"] in ("pending", "blocked") or not svc.plan_price(days):
+            await cb.answer("Оплата сейчас недоступна", show_alert=True)
+            return
+        await svc.send_invoice(cb.from_user.id, days)
+        await cb.answer()
+
+    @router.pre_checkout_query()
+    async def pre_checkout(q: PreCheckoutQuery):
+        ok = svc.check_payload(q.invoice_payload, q.from_user.id) is not None and q.currency == "XTR"
+        await q.answer(ok=ok, error_message=None if ok else "Счёт устарел, откройте оплату заново")
+
+    @router.message(F.successful_payment)
+    async def paid(m: Message):
+        p = m.successful_payment
+        days = svc.check_payload(p.invoice_payload, m.from_user.id)
+        if days is None:
+            log.error("Странный платёж от %s: %s", m.from_user.id, p.invoice_payload)
+            return
+        log.info("Оплата Stars: %s, %s дней, %s ⭐, id=%s", m.from_user.id, days,
+                 p.total_amount, p.telegram_payment_charge_id)
+        await svc.grant(m.from_user.id, days)
 
     return router

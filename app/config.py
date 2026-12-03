@@ -31,6 +31,9 @@ class Settings:
     traffic_limit_gb: int
     ip_limit: int
     servers: list[Server] = field(default_factory=list)
+    default_days: int = 30        # срок Premium при одобрении заявки (0 = навсегда)
+    stars_month: int = 0          # цена 30 дней в Telegram Stars (0 = оплата выключена)
+    stars_year: int = 0           # цена 365 дней в Telegram Stars
 
 
 def _require(name: str) -> str:
@@ -77,4 +80,7 @@ def load_settings() -> Settings:
         traffic_limit_gb=int(os.getenv("TRAFFIC_LIMIT_GB", "0")),
         ip_limit=int(os.getenv("IP_LIMIT", "0")),
         servers=servers,
+        default_days=int(os.getenv("DEFAULT_DAYS", "30")),
+        stars_month=int(os.getenv("STARS_MONTH", "0")),
+        stars_year=int(os.getenv("STARS_YEAR", "0")),
     )

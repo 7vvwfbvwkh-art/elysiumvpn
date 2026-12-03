@@ -51,9 +51,12 @@ def create_web_app(svc: VPNService) -> web.Application:
         tg = request["tg"]
         user = await svc.register(tg["id"], tg.get("username"), _full_name(tg))
         keys = {k["server_code"] for k in await svc.db.list_keys(tg["id"])}
+        st = svc.settings
         return web.json_response({
-            "user": {"id": user["tg_id"], "name": user["full_name"], "status": user["status"]},
+            "user": svc.public_user(user),
             "is_admin": svc.is_admin(tg["id"]),
+            "plans": [{"days": d, "stars": p} for d, p in ((30, st.stars_month), (365, st.stars_year))
+                      if p and svc.can_buy and not svc.is_admin(tg["id"])],
             "servers": [{"code": s.code, "name": s.name, "flag": s.flag, "has_key": s.code in keys}
                         for s in svc.settings.servers],
         })
@@ -72,21 +75,28 @@ def create_web_app(svc: VPNService) -> web.Application:
     async def admin_users(request: web.Request):
         require_admin(request)
         users = await svc.db.list_users()
-        return web.json_response({"users": [{
-            "id": u["tg_id"], "name": u["full_name"], "username": u["username"],
-            "status": u["status"], "keys": u["keys_count"], "is_admin": svc.is_admin(u["tg_id"]),
-        } for u in users]})
+        return web.json_response({"users": [{**svc.public_user(u), "keys": u["keys_count"]} for u in users]})
 
     async def admin_action(request: web.Request):
         require_admin(request)
         action = request.match_info["action"]
-        if action not in ("approve", "block"):
+        uid = int(request.match_info["uid"])
+        if action == "block":
+            user = await svc.block(uid)
+        elif action == "approve":
+            user = await svc.grant(uid, svc.settings.default_days)
+        elif action.startswith("grant-") and action[6:].isdigit():
+            user = await svc.grant(uid, int(action[6:]))
+        else:
             return _err(400, "Неизвестное действие")
-        user = await svc.set_status(int(request.match_info["uid"]),
-                                    "active" if action == "approve" else "blocked")
         if not user:
             return _err(404, "Пользователь не найден")
-        return web.json_response({"ok": True, "status": user["status"]})
+        return web.json_response({"ok": True, "user": svc.public_user(user)})
+
+    async def invoice(request: web.Request):
+        days = int(request.match_info["days"])
+        link = await svc.invoice_link(request["tg"]["id"], days)
+        return web.json_response({"link": link})
 
     async def health(_: web.Request):
         return web.json_response({"ok": True})
@@ -101,4 +111,5 @@ def create_web_app(svc: VPNService) -> web.Application:
     app.router.add_post("/api/key/{code}", create_key)
     app.router.add_get("/api/admin/users", admin_users)
     app.router.add_post(r"/api/admin/users/{uid:\d+}/{action}", admin_action)
+    app.router.add_post(r"/api/invoice/{days:\d+}", invoice)
     return app

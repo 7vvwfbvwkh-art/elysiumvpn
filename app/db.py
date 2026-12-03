@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS users (
     tg_id      INTEGER PRIMARY KEY,
     username   TEXT,
     full_name  TEXT,
-    status     TEXT NOT NULL DEFAULT 'pending',   -- pending | active | blocked
+    status     TEXT NOT NULL DEFAULT 'pending',   -- pending | active | expired | blocked
     created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS keys (
@@ -33,6 +33,13 @@ class Database:
         self.conn = await aiosqlite.connect(self.path)
         self.conn.row_factory = aiosqlite.Row
         await self.conn.executescript(SCHEMA)
+        # миграции: подписка Premium
+        async with self.conn.execute("PRAGMA table_info(users)") as cur:
+            cols = {r[1] for r in await cur.fetchall()}
+        if "expires_at" not in cols:   # NULL = бессрочно
+            await self.conn.execute("ALTER TABLE users ADD COLUMN expires_at INTEGER")
+        if "reminded" not in cols:
+            await self.conn.execute("ALTER TABLE users ADD COLUMN reminded INTEGER NOT NULL DEFAULT 0")
         await self.conn.commit()
 
     async def close(self) -> None:
@@ -72,11 +79,24 @@ class Database:
         await self.conn.execute("UPDATE users SET status = ? WHERE tg_id = ?", (status, tg_id))
         await self.conn.commit()
 
+    async def set_expiry(self, tg_id: int, expires_at: int | None) -> None:
+        await self.conn.execute("UPDATE users SET expires_at = ?, reminded = 0 WHERE tg_id = ?",
+                                (expires_at, tg_id))
+        await self.conn.commit()
+
+    async def set_reminded(self, tg_id: int) -> None:
+        await self.conn.execute("UPDATE users SET reminded = 1 WHERE tg_id = ?", (tg_id,))
+        await self.conn.commit()
+
+    async def active_with_expiry(self) -> list[dict]:
+        return await self._all(
+            "SELECT * FROM users WHERE status = 'active' AND expires_at IS NOT NULL")
+
     async def list_users(self) -> list[dict]:
         return await self._all("""
             SELECT u.*, (SELECT COUNT(*) FROM keys k WHERE k.tg_id = u.tg_id) AS keys_count
             FROM users u
-            ORDER BY CASE u.status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END, u.created_at DESC
+            ORDER BY CASE u.status WHEN 'pending' THEN 0 WHEN 'expired' THEN 1 WHEN 'active' THEN 2 ELSE 3 END, u.created_at DESC
         """)
 
     # ---- ключи ----

@@ -1,18 +1,22 @@
-"""Бизнес-логика: пользователи, ключи, статусы серверов."""
+"""Бизнес-логика: пользователи, подписка Premium, ключи, статусы серверов."""
 import asyncio
-import html
 import logging
 import secrets
+import time
 import uuid as uuidlib
 
 from aiogram import Bot
+from aiogram.types import LabeledPrice
 
+from . import texts
 from .config import Settings
 from .db import Database
-from .keyboards import admin_request_kb, open_app_kb
+from .keyboards import admin_request_kb, buy_kb, buy_rows, open_app_kb
 from .xui import XUIClient, XUIError
 
 log = logging.getLogger(__name__)
+DAY = 86400
+REMIND_BEFORE = 3 * DAY
 
 
 class AccessDenied(Exception):
@@ -35,40 +39,48 @@ class VPNService:
     def is_admin(self, tg_id: int) -> bool:
         return tg_id in self.settings.admin_ids
 
+    @property
+    def can_buy(self) -> bool:
+        return bool(self.bot and (self.settings.stars_month or self.settings.stars_year))
+
+    def plan_price(self, days: int) -> int:
+        return {30: self.settings.stars_month, 365: self.settings.stars_year}.get(days, 0)
+
+    async def _send(self, tg_id: int, text: str, markup=None) -> None:
+        if not self.bot:
+            return
+        try:
+            await self.bot.send_message(tg_id, text, reply_markup=markup)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Не удалось написать %s: %s", tg_id, e)
+
     # ---------- пользователи ----------
     async def register(self, tg_id: int, username: str | None, full_name: str) -> dict:
         default = "active" if self.is_admin(tg_id) else "pending"
         user, created = await self.db.upsert_user(tg_id, username, full_name, default)
-        if self.is_admin(tg_id) and user["status"] != "active":
+        if self.is_admin(tg_id) and (user["status"] != "active" or user.get("expires_at") is not None):
             await self.db.set_status(tg_id, "active")
-            user["status"] = "active"
+            await self.db.set_expiry(tg_id, None)
+            user = await self.db.get_user(tg_id)
         if created and user["status"] == "pending":
-            await self._notify_admins_new(user)
+            for admin_id in self.settings.admin_ids:
+                await self._send(admin_id, texts.admin_new_request(user), admin_request_kb(tg_id))
+        return await self.check_expiry(user)
+
+    async def check_expiry(self, user: dict) -> dict:
+        """Если срок вышел — переводит в expired (и отключает ключи)."""
+        exp = user.get("expires_at")
+        if user["status"] == "active" and exp is not None and exp <= time.time():
+            await self._apply_status(user["tg_id"], "expired")
+            user = await self.db.get_user(user["tg_id"])
+            await self._send(user["tg_id"], texts.expired_notice(self.can_buy),
+                             buy_kb(self.settings.stars_month, self.settings.stars_year))
         return user
 
-    async def _notify_admins_new(self, user: dict) -> None:
-        if not self.bot:
-            return
-        uname = f" (@{user['username']})" if user.get("username") else ""
-        text = (f"🆕 Новая заявка на доступ\n\n"
-                f"<b>{html.escape(user['full_name'] or 'Без имени')}</b>{html.escape(uname)}\n"
-                f"ID: <code>{user['tg_id']}</code>")
-        for admin_id in self.settings.admin_ids:
-            try:
-                await self.bot.send_message(admin_id, text, reply_markup=admin_request_kb(user["tg_id"]))
-            except Exception as e:  # noqa: BLE001
-                log.warning("Не удалось уведомить админа %s: %s", admin_id, e)
-
-    async def set_status(self, tg_id: int, status: str) -> dict | None:
-        user = await self.db.get_user(tg_id)
-        if not user:
-            return None
-        if self.is_admin(tg_id) and status != "active":
-            raise AccessDenied("Нельзя заблокировать администратора")
+    async def _apply_status(self, tg_id: int, status: str) -> None:
+        """Меняет статус и включает/выключает ключи на всех серверах."""
         await self.db.set_status(tg_id, status)
         enable = status == "active"
-
-        # включаем/выключаем ключи на всех серверах
         for key in await self.db.list_keys(tg_id):
             client = self.clients.get(key["server_code"])
             if not client:
@@ -78,18 +90,88 @@ class VPNService:
             except XUIError as e:
                 log.warning("Не удалось обновить ключ %s: %s", key["email"], e)
 
-        if self.bot and user["status"] != status:
-            try:
-                if status == "active":
-                    await self.bot.send_message(
-                        tg_id, "✅ Доступ открыт! Жми кнопку — выбирай страну и подключайся.",
-                        reply_markup=open_app_kb(self.settings.webapp_url))
-                elif status == "blocked":
-                    await self.bot.send_message(tg_id, "⛔ Доступ к VPN отключён администратором.")
-            except Exception as e:  # noqa: BLE001
-                log.warning("Не удалось написать пользователю %s: %s", tg_id, e)
-        user["status"] = status
+    async def grant(self, tg_id: int, days: int, notify: bool = True) -> dict | None:
+        """Открыть или продлить Premium. days=0 — навсегда."""
+        user = await self.db.get_user(tg_id)
+        if not user:
+            return None
+        now = int(time.time())
+        if days == 0:
+            expires = None
+        else:
+            cur = user.get("expires_at")
+            base = cur if (cur and cur > now and user["status"] == "active") else now
+            expires = base + days * DAY
+        await self.db.set_expiry(tg_id, expires)
+        if user["status"] != "active":
+            await self._apply_status(tg_id, "active")
+        user = await self.db.get_user(tg_id)
+        if notify:
+            await self._send(tg_id, texts.granted(user, days), open_app_kb(self.settings.webapp_url))
         return user
+
+    async def block(self, tg_id: int) -> dict | None:
+        user = await self.db.get_user(tg_id)
+        if not user:
+            return None
+        if self.is_admin(tg_id):
+            raise AccessDenied("Нельзя заблокировать администратора")
+        await self._apply_status(tg_id, "blocked")
+        if user["status"] != "blocked":
+            await self._send(tg_id, texts.blocked_notice())
+        return await self.db.get_user(tg_id)
+
+    async def process_expiry(self) -> None:
+        """Фоновая проверка: напоминания и окончание Premium."""
+        now = time.time()
+        for user in await self.db.active_with_expiry():
+            exp = user["expires_at"]
+            if exp <= now:
+                await self.check_expiry(user)
+            elif exp - now <= REMIND_BEFORE and not user["reminded"]:
+                await self.db.set_reminded(user["tg_id"])
+                await self._send(user["tg_id"], texts.reminder(user, self.can_buy),
+                                 buy_kb(self.settings.stars_month, self.settings.stars_year))
+
+    def public_user(self, user: dict) -> dict:
+        exp = user.get("expires_at")
+        return {
+            "id": user["tg_id"], "name": user["full_name"], "username": user.get("username"),
+            "status": user["status"], "expires_at": exp,
+            "expires_text": texts.fmt_date(exp) if exp else None,
+            "days_left": texts.days_left(exp) if exp else None,
+            "is_admin": self.is_admin(user["tg_id"]),
+        }
+
+    # ---------- оплата Telegram Stars ----------
+    def _invoice(self, tg_id: int, days: int) -> dict:
+        price = self.plan_price(days)
+        if not price:
+            raise AccessDenied("Этот тариф недоступен")
+        title = f"Elysium Premium · {texts.plan_title(days)}"
+        return dict(title=title, description="Приватный VPN Elysium: все страны, без ограничений скорости.",
+                    payload=f"premium:{tg_id}:{days}", currency="XTR",
+                    prices=[LabeledPrice(label=title, amount=price)])
+
+    async def invoice_link(self, tg_id: int, days: int) -> str:
+        user = await self.db.get_user(tg_id)
+        if not self.can_buy or not user or user["status"] in ("pending", "blocked"):
+            raise AccessDenied("Оплата недоступна")
+        return await self.bot.create_invoice_link(**self._invoice(tg_id, days))
+
+    async def send_invoice(self, tg_id: int, days: int) -> None:
+        await self.bot.send_invoice(chat_id=tg_id, **self._invoice(tg_id, days))
+
+    def check_payload(self, payload: str, payer_id: int) -> int | None:
+        """Возвращает число дней, если счёт корректный."""
+        try:
+            kind, uid, days = payload.split(":")
+            uid, days = int(uid), int(days)
+        except ValueError:
+            return None
+        if kind != "premium" or uid != payer_id or not self.plan_price(days):
+            return None
+        return days
 
     # ---------- ключи ----------
     def _client_payload(self, key: dict, flow: str, enable: bool) -> dict:
@@ -112,7 +194,11 @@ class VPNService:
         if not server:
             raise UnknownServer(code)
         user = await self.db.get_user(tg_id)
+        if user:
+            user = await self.check_expiry(user)
         if not user or user["status"] != "active":
+            if user and user["status"] == "expired":
+                raise AccessDenied("Premium закончился — продлите подписку")
             raise AccessDenied("Доступ ещё не одобрен")
 
         client = self.clients[code]
@@ -133,8 +219,15 @@ class VPNService:
             # клиента удалили в панели вручную — восстанавливаем с тем же UUID
             await client.add_client(self._client_payload(key, await client.flow(), True))
             traffic = await client.get_traffic(key["email"]) or {}
+        elif not traffic.get("enable", True):
+            # подписка активна, а ключ выключен (например, после продления при недоступной панели)
+            try:
+                await client.set_enabled(key["email"], True)
+                traffic["enable"] = True
+            except XUIError as e:
+                log.warning("Не удалось включить ключ %s: %s", key["email"], e)
 
-        link = await client.build_link(key["uuid"], f"{server.flag} {server.name}".strip())
+        link = await client.build_link(key["uuid"], f"Elysium · {server.name}")
         return {
             "server": code,
             "link": link,
@@ -149,3 +242,6 @@ class VPNService:
         codes = list(self.clients)
         results = await asyncio.gather(*(self.clients[c].is_online() for c in codes))
         return dict(zip(codes, results))
+
+
+__all__ = ["VPNService", "AccessDenied", "UnknownServer", "buy_rows"]
