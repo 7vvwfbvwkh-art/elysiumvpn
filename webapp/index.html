@@ -182,7 +182,7 @@
   <h3>Страны</h3>
   <div class="grid" id="servers"></div>
 
-  <div class="card" id="key-card"></div>
+  <div class="card" id="key-card"><div class="spinner" style="margin:20px auto"></div></div>
 
   <h3>Как подключиться</h3>
   <div class="card">
@@ -237,13 +237,13 @@ const GUIDES = {
 };
 
 /* ---------- helpers ---------- */
-function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function haptic(type){ try{ tg.HapticFeedback.notificationOccurred(type) }catch(e){} }
 function tap(){ try{ tg.HapticFeedback.impactOccurred('light') }catch(e){} }
 function fmtBytes(b){
   if(!b) return '0 МБ';
-  const gb = b / 1024**3;
-  return gb >= 1 ? gb.toFixed(gb >= 10 ? 0 : 1) + ' ГБ' : Math.max(1, Math.round(b / 1024**2)) + ' МБ';
+  const gb = b / 1073741824;
+  return gb >= 1 ? gb.toFixed(gb >= 10 ? 0 : 1) + ' ГБ' : Math.max(1, Math.round(b / 1048576)) + ' МБ';
 }
 let toastTimer;
 function toast(text){
@@ -322,12 +322,16 @@ async function selectServer(code, silent){
   if(!code) return;
   state.selected = code; renderServers();
   const s = serverByCode(code);
-  if(s.has_key && !state.keys[code]){
-    renderKeyLoading(s);
-    try { const r = await api('/api/key/' + encodeURIComponent(code)); state.keys[code] = r.key; }
-    catch(e){ renderKeyError(s, e.message); return; }
+  try {
+    if(s.has_key && !state.keys[code]){
+      renderKeyLoading(s);
+      const r = await api('/api/key/' + encodeURIComponent(code));
+      state.keys[code] = r.key;
+    }
+    if(state.selected === code) renderKey(s);
+  } catch(e){
+    renderKeyError(s, (e && e.message) || String(e));
   }
-  if(state.selected === code) renderKey(s);
 }
 
 /* ---------- key card ---------- */
@@ -470,6 +474,15 @@ $('#users').addEventListener('click', async e => {
     loadUsers();
   } catch(err){ haptic('error'); toast(err.message); b.disabled = false; }
 });
+
+/* ---------- ошибки: показываем на экране, чтобы было что прислать ---------- */
+function showFatal(msg){
+  const card = document.getElementById('key-card');
+  if(card) card.innerHTML = '<div class="warn">Ошибка приложения: ' + esc(msg) + '</div>';
+  try { toast('Ошибка: ' + msg); } catch(e){}
+}
+window.addEventListener('error', e => showFatal((e.message || 'неизвестная') + ' @' + (e.lineno || '?')));
+window.addEventListener('unhandledrejection', e => showFatal((e.reason && e.reason.message) || String(e.reason)));
 
 /* ---------- init ---------- */
 if(tg){
