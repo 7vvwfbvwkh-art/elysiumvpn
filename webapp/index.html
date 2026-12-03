@@ -10,9 +10,10 @@
   :root{
     --bg:#050505; --glass:rgba(255,255,255,.045); --glass2:rgba(255,255,255,.08);
     --line:rgba(255,255,255,.09); --line2:rgba(255,255,255,.16);
-    --text:#f2f0ea; --muted:#8b8a86; --dim:#5c5b58;
-    --shu:#e2412b;            /* 朱 — киноварь, цвет печати-ханко */
-    --matcha:#9fc27e;         /* 抹茶 — онлайн */
+    --text:#f3eee3; --muted:#9e978a; --dim:#5f5a51;
+    --shu:#d4af62;            /* 金 — золото кинцуги */
+    --red:#e2412b;
+    --matcha:#b9c98a;         /* 抹茶 — онлайн */
     --kin:#cfae6e;            /* 金 — ожидание */
     --r:22px;
     --mincho:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",serif;
@@ -21,7 +22,7 @@
   html,body{margin:0;background:var(--bg);color:var(--text);
     font:15px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
     -webkit-font-smoothing:antialiased}
-  body{padding:16px 16px calc(100px + env(safe-area-inset-bottom));min-height:100vh;position:relative}
+  body{padding:16px 16px calc(100px + env(safe-area-inset-bottom));min-height:100vh;position:relative;background:transparent}
 
   /* карбон + виньетка + красное солнце */
   body::before{content:"";position:fixed;inset:0;z-index:-2;
@@ -34,23 +35,29 @@
     background-position:0 0,4px 4px,0 0}
   body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
     background:
-      radial-gradient(220px 220px at 88% 70px,rgba(226,65,43,.22),transparent 70%),
+      radial-gradient(260px 200px at 80% 20%,rgba(212,175,98,.10),transparent 70%),
       radial-gradient(120% 80% at 50% 0%,transparent 40%,rgba(0,0,0,.75) 100%)}
+  .cracks{position:fixed;inset:0;z-index:-1;pointer-events:none;width:100%;height:100%}
+  .cracks path{fill:none;stroke:#d4af62;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 4px rgba(212,175,98,.8))}
   .kanji-mark{position:fixed;right:10px;top:50%;transform:translateY(-50%);z-index:-1;pointer-events:none;
     writing-mode:vertical-rl;font:400 92px/1 var(--mincho);color:rgba(255,255,255,.025);letter-spacing:.1em}
 
   button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   [hidden]{display:none!important}
 
-  .glass{background:var(--glass);border:1px solid var(--line);
-    -webkit-backdrop-filter:blur(18px) saturate(140%);backdrop-filter:blur(18px) saturate(140%);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 10px 30px rgba(0,0,0,.35)}
+  .glass{position:relative;--ga:.06;
+    background:linear-gradient(145deg,rgba(255,245,225,calc(var(--ga) + .09)),rgba(255,245,225,var(--ga)) 45%,rgba(255,245,225,calc(var(--ga) + .04)));
+    -webkit-backdrop-filter:blur(10px) saturate(185%);backdrop-filter:blur(10px) saturate(185%);border:0;
+    box-shadow:inset 1.5px 1.5px 0 rgba(255,255,255,.38),inset -1px -1px 0 rgba(255,255,255,.12),inset 0 0 24px rgba(255,255,255,.05),0 18px 40px rgba(0,0,0,.45)}
+  .glass::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    background:radial-gradient(120% 70% at 12% 0%,rgba(255,255,255,.16),transparent 55%)}
+  .glass > *{position:relative;z-index:1}
 
   /* шапка */
   .top{display:flex;align-items:center;gap:12px;margin-bottom:20px}
   .hanko{width:38px;height:38px;border-radius:9px;display:grid;place-items:center;
-    background:var(--shu);color:#fff6ef;font:600 21px/1 var(--mincho);
-    box-shadow:0 0 0 2px rgba(226,65,43,.25),0 6px 18px rgba(226,65,43,.35);transform:rotate(-3deg)}
+    background:var(--shu);color:#1a1206;font:600 21px/1 var(--mincho);
+    box-shadow:0 0 0 2px rgba(212,175,98,.25),0 6px 18px rgba(212,175,98,.3);transform:rotate(-3deg)}
   .brand{flex:1;line-height:1.1}
   .brand h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.32em}
   .brand small{font:400 11px/1 var(--mincho);color:var(--muted);letter-spacing:.4em}
@@ -58,6 +65,8 @@
 
   /* главный блок */
   .hero{position:relative;overflow:hidden;border-radius:var(--r);padding:24px 22px 22px;margin-bottom:26px;min-height:168px}
+  .kin{position:absolute;right:22px;top:18px;font:500 86px/1 var(--mincho);color:var(--shu);text-shadow:0 0 20px rgba(212,175,98,.55);transition:opacity .4s}
+  .hero.off .kin{opacity:.25;text-shadow:none}
   .enso{position:absolute;right:-18px;top:-14px;width:170px;height:170px;opacity:.9;transition:opacity .4s}
   .enso circle{fill:none;stroke:var(--shu);stroke-linecap:round;transition:stroke .4s}
   .hero.off .enso circle{stroke:#3a3936}
@@ -81,21 +90,22 @@
   .srv{position:relative;text-align:left;padding:15px;border-radius:18px;overflow:hidden;
     transition:transform .12s,border-color .2s,background .2s}
   .srv:active{transform:scale(.97)}
-  .srv.sel{border-color:rgba(226,65,43,.7);background:rgba(226,65,43,.07)}
+  .srv.sel{box-shadow:inset 0 0 0 1.5px var(--shu),inset 1.5px 1.5px 0 rgba(255,255,255,.38),0 18px 40px rgba(0,0,0,.45)}
   .srv.sel::after{content:"";position:absolute;top:0;left:18px;width:22px;height:2px;background:var(--shu);border-radius:0 0 2px 2px}
-  .srv .flag{font-size:26px;line-height:1;margin-bottom:12px;display:block}
+  .srv .code{display:block;font-size:12px;font-weight:600;letter-spacing:.14em;color:var(--muted);margin-bottom:18px}
+  .srv.sel .code{color:var(--shu)}
   .srv .name{font-weight:600;font-size:15px}
   .srv .meta{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-top:3px}
   .dot{width:6px;height:6px;border-radius:50%;background:var(--dim)}
   .dot.on{background:var(--matcha);box-shadow:0 0 8px var(--matcha)}
-  .dot.off{background:var(--shu)}
+  .dot.off{background:var(--red)}
   .srv .badge{position:absolute;top:13px;right:13px;font:500 11px/1 var(--mincho);padding:4px 6px;border-radius:6px;
-    color:var(--shu);border:1px solid rgba(226,65,43,.5)}
+    color:var(--shu);border:1px solid rgba(212,175,98,.5)}
 
   /* карточки */
   .card{border-radius:var(--r);padding:20px;margin-bottom:26px}
   .card-head{display:flex;align-items:center;gap:12px;margin-bottom:16px}
-  .card-head .flag{font-size:26px}
+  .card-head .code{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-size:12px;font-weight:600;letter-spacing:.1em;color:var(--shu);border:1px solid rgba(212,175,98,.5)}
   .card-head b{font-size:16px;font-weight:600}
   .card-head small{display:block;color:var(--muted);font-size:12px;letter-spacing:.04em}
   .linkbox{font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;color:#a9a7a1;
@@ -106,16 +116,16 @@
     font-weight:600;font-size:15px;transition:transform .1s,opacity .15s,background .2s}
   .btn:active{transform:scale(.97)}
   .btn[disabled]{opacity:.5;pointer-events:none}
-  .btn.primary{background:#f2f0ea;color:#0a0a0a;box-shadow:0 8px 24px rgba(255,255,255,.08)}
+  .btn.primary{background:#e9d7a8;color:#1a1206;box-shadow:0 8px 24px rgba(212,175,98,.18)}
   .btn.ghost{background:var(--glass2);border:1px solid var(--line2)}
   .btn.full{width:100%;flex:none}
-  .qr{display:grid;place-items:center;margin-top:14px;padding:16px;background:#f2f0ea;border-radius:18px;position:relative}
-  .qr::after{content:"楽";position:absolute;right:10px;bottom:8px;font:600 13px/1 var(--mincho);color:var(--shu)}
+  .qr{display:grid;place-items:center;margin-top:14px;padding:16px;background:#f3eee3;border-radius:18px;position:relative}
+  .qr::after{content:"金";position:absolute;right:10px;bottom:8px;font:600 13px/1 var(--mincho);color:var(--shu)}
   .traffic{margin-top:18px}
   .traffic .t{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-bottom:8px;letter-spacing:.04em}
   .traffic .t b{color:var(--text);font-weight:500}
   .bar{height:3px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden}
-  .bar i{display:block;height:100%;background:var(--shu);border-radius:3px}
+  .bar i{display:block;height:100%;background:var(--shu);border-radius:3px;box-shadow:0 0 8px var(--shu)}
   .warn{margin-top:12px;padding:11px 13px;border-radius:12px;background:rgba(226,65,43,.1);
     border:1px solid rgba(226,65,43,.3);color:#f3b4a9;font-size:13px}
   .empty{text-align:center;padding:4px 0 2px}
@@ -128,7 +138,7 @@
   ol.steps{list-style:none;margin:0;padding:0;counter-reset:s}
   ol.steps li{counter-increment:s;position:relative;padding:1px 0 14px 40px;color:#cfccc5;font-size:14px}
   ol.steps li::before{content:counter(s,cjk-ideographic);position:absolute;left:0;top:-1px;width:26px;height:26px;
-    border-radius:8px;border:1px solid rgba(226,65,43,.45);color:var(--shu);
+    border-radius:8px;border:1px solid rgba(212,175,98,.45);color:var(--shu);
     font:600 14px/24px var(--mincho);text-align:center}
   ol.steps a{color:var(--text);text-decoration:underline;text-decoration-color:var(--shu);text-underline-offset:3px;font-weight:600}
 
@@ -150,10 +160,10 @@
   .pill{font-size:11px;padding:2px 8px;border-radius:20px;font-weight:500;margin-left:6px;letter-spacing:.03em}
   .pill.pending{border:1px solid rgba(207,174,110,.45);color:var(--kin)}
   .pill.active{border:1px solid rgba(159,194,126,.45);color:var(--matcha)}
-  .pill.blocked{border:1px solid rgba(226,65,43,.5);color:var(--shu)}
+  .pill.blocked{border:1px solid rgba(226,65,43,.5);color:var(--red)}
   .mini{height:34px;padding:0 12px;border-radius:10px;font-size:13px;font-weight:600}
-  .mini.ok{background:#f2f0ea;color:#0a0a0a}
-  .mini.no{border:1px solid rgba(226,65,43,.5);color:var(--shu)}
+  .mini.ok{background:#e9d7a8;color:#1a1206}
+  .mini.no{border:1px solid rgba(226,65,43,.5);color:var(--red)}
   .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:24px}
   .stat{border-radius:18px;padding:14px 10px;text-align:center}
   .stat b{display:block;font-size:24px;font-weight:600}
@@ -161,10 +171,10 @@
 
   /* нижняя панель */
   .tabbar{position:fixed;left:16px;right:16px;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:6px;
-    padding:6px;border-radius:20px;background:rgba(18,18,18,.6)}
-  .tabbar button{flex:1;height:46px;border-radius:15px;font-weight:500;font-size:14px;color:var(--muted);
+    padding:6px;border-radius:30px}
+  .tabbar button{flex:1;height:46px;border-radius:24px;font-weight:500;font-size:14px;color:var(--muted);
     display:flex;align-items:center;justify-content:center;gap:8px;letter-spacing:.02em}
-  .tabbar button.on{background:var(--glass2);color:var(--text);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+  .tabbar button.on{background:rgba(255,245,225,.12);color:var(--text);box-shadow:inset 1px 1px 0 rgba(255,255,255,.35)}
   .tabbar button.on svg{color:var(--shu)}
 
   .toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translate(-50%,20px);
@@ -176,10 +186,11 @@
 </head>
 <body>
 
-<div class="kanji-mark">楽園</div>
+<svg class="cracks" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M-10 180 L60 210 L95 190 L150 260 L210 245 L260 300 L330 280 L400 330" stroke-width="2.2"/><path d="M150 260 L140 340 L180 420 L160 500" stroke-width="1.6"/><path d="M260 300 L300 380 L290 460 L340 540 L330 640" stroke-width="1.8"/><path d="M-10 610 L80 590 L130 640 L200 620 L240 700 L400 720" stroke-width="2"/></svg>
+<div class="kanji-mark">金継</div>
 <header class="top">
-  <div class="hanko">楽</div>
-  <div class="brand"><h1>ELYSIUM</h1><small>楽園 · VPN</small></div>
+  <div class="hanko">金</div>
+  <div class="brand"><h1>ELYSIUM</h1><small>楽園 · 金継ぎ</small></div>
   <div class="avatar glass" id="avatar">·</div>
 </header>
 
@@ -208,11 +219,7 @@
 
 <section id="s-main" hidden>
   <div class="hero glass off" id="hero">
-    <svg class="enso" viewBox="0 0 120 120" aria-hidden="true">
-      <circle cx="60" cy="60" r="44" stroke-width="7" stroke-dasharray="232 45" transform="rotate(-62 60 60)" opacity=".95"/>
-      <circle cx="60" cy="60" r="44" stroke-width="2.5" stroke-dasharray="210 67" transform="rotate(-50 60 60)" opacity=".5"/>
-    </svg>
-    <div class="jp" id="hero-jp">接続</div>
+    <div class="kin" aria-hidden="true">金</div>
     <div class="seal"><i></i><span id="hero-state">не подключено</span></div>
     <h2 id="hero-title">Выберите страну</h2>
     <p id="hero-sub">Ключ создаётся за пару секунд</p>
@@ -344,7 +351,7 @@ function renderServers(){
     const label = st === undefined ? 'проверка…' : st ? 'онлайн' : 'недоступен';
     return `<button class="srv glass ${s.code === state.selected ? 'sel' : ''}" data-code="${evEsc(s.code)}">
       ${s.has_key ? '<span class="badge">鍵</span>' : ''}
-      <span class="flag">${evEsc(s.flag || '🌐')}</span>
+      <span class="code">${evEsc(s.code.toUpperCase())}</span>
       <div class="name">${evEsc(s.name)}</div>
       <div class="meta"><span class="dot ${dot}"></span>${label}</div>
     </button>`;
@@ -375,7 +382,7 @@ async function selectServer(code, silent){
 
 /* ---------- key card ---------- */
 function evCardHead(s, sub){
-  return `<div class="card-head"><span class="flag">${evEsc(s.flag || '🌐')}</span>
+  return `<div class="card-head"><span class="code">${evEsc(s.code.toUpperCase())}</span>
     <div><b>${evEsc(s.name)}</b><small>${sub}</small></div></div>`;
 }
 function evSetHero(on, title, sub){
@@ -402,7 +409,7 @@ function renderKey(s){
     return;
   }
   evSetHero(k.enable, k.enable ? 'Ключ готов' : 'Ключ отключён',
-          k.enable ? `${s.flag || ''} ${s.name} · скопируйте и вставьте в приложение` : 'Обратитесь к администратору');
+          k.enable ? `${s.name} · скопируйте и вставьте в приложение` : 'Обратитесь к администратору');
 
   const used = (k.up || 0) + (k.down || 0);
   const limited = k.total > 0;
