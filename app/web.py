@@ -1,0 +1,104 @@
+"""HTTP-сервер: отдаёт мини-приложение и его API."""
+import logging
+
+from aiohttp import web
+
+from .auth import validate_init_data
+from .config import BASE_DIR
+from .core import AccessDenied, UnknownServer, VPNService
+from .xui import XUIError
+
+log = logging.getLogger(__name__)
+WEBAPP_DIR = BASE_DIR / "webapp"
+
+
+def _err(status: int, message: str) -> web.Response:
+    return web.json_response({"error": message}, status=status)
+
+
+def _full_name(tg: dict) -> str:
+    return " ".join(x for x in (tg.get("first_name"), tg.get("last_name")) if x) or "Без имени"
+
+
+def create_web_app(svc: VPNService) -> web.Application:
+
+    @web.middleware
+    async def api_middleware(request: web.Request, handler):
+        if not request.path.startswith("/api/"):
+            return await handler(request)
+        tg_user = validate_init_data(request.headers.get("X-Init-Data", ""), svc.settings.bot_token)
+        if not tg_user:
+            return _err(401, "Откройте приложение через Telegram")
+        request["tg"] = tg_user
+        try:
+            return await handler(request)
+        except AccessDenied as e:
+            return _err(403, str(e))
+        except UnknownServer:
+            return _err(404, "Неизвестный сервер")
+        except XUIError as e:
+            log.warning("Ошибка панели: %s", e)
+            return _err(502, "Сервер временно недоступен, попробуйте позже")
+
+    def require_admin(request: web.Request) -> None:
+        if not svc.is_admin(request["tg"]["id"]):
+            raise AccessDenied("Только для администратора")
+
+    async def index(_: web.Request):
+        return web.FileResponse(WEBAPP_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+
+    async def me(request: web.Request):
+        tg = request["tg"]
+        user = await svc.register(tg["id"], tg.get("username"), _full_name(tg))
+        keys = {k["server_code"] for k in await svc.db.list_keys(tg["id"])}
+        return web.json_response({
+            "user": {"id": user["tg_id"], "name": user["full_name"], "status": user["status"]},
+            "is_admin": svc.is_admin(tg["id"]),
+            "servers": [{"code": s.code, "name": s.name, "flag": s.flag, "has_key": s.code in keys}
+                        for s in svc.settings.servers],
+        })
+
+    async def status(_: web.Request):
+        return web.json_response(await svc.servers_status())
+
+    async def get_key(request: web.Request):
+        info = await svc.get_key(request["tg"]["id"], request.match_info["code"], create=False)
+        return web.json_response({"key": info})
+
+    async def create_key(request: web.Request):
+        info = await svc.get_key(request["tg"]["id"], request.match_info["code"], create=True)
+        return web.json_response({"key": info})
+
+    async def admin_users(request: web.Request):
+        require_admin(request)
+        users = await svc.db.list_users()
+        return web.json_response({"users": [{
+            "id": u["tg_id"], "name": u["full_name"], "username": u["username"],
+            "status": u["status"], "keys": u["keys_count"], "is_admin": svc.is_admin(u["tg_id"]),
+        } for u in users]})
+
+    async def admin_action(request: web.Request):
+        require_admin(request)
+        action = request.match_info["action"]
+        if action not in ("approve", "block"):
+            return _err(400, "Неизвестное действие")
+        user = await svc.set_status(int(request.match_info["uid"]),
+                                    "active" if action == "approve" else "blocked")
+        if not user:
+            return _err(404, "Пользователь не найден")
+        return web.json_response({"ok": True, "status": user["status"]})
+
+    async def health(_: web.Request):
+        return web.json_response({"ok": True})
+
+    app = web.Application(middlewares=[api_middleware])
+    app.router.add_get("/", index)
+    app.router.add_get("/health", health)
+    app.router.add_static("/static/", WEBAPP_DIR / "static")
+    app.router.add_get("/api/me", me)
+    app.router.add_get("/api/status", status)
+    app.router.add_get("/api/key/{code}", get_key)
+    app.router.add_post("/api/key/{code}", create_key)
+    app.router.add_get("/api/admin/users", admin_users)
+    app.router.add_post(r"/api/admin/users/{uid:\d+}/{action}", admin_action)
+    return app

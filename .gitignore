@@ -1,0 +1,9 @@
+# секреты и данные — не коммитить
+.env
+servers.json
+data/
+*.db
+
+__pycache__/
+*.pyc
+.venv/

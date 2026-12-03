@@ -1,0 +1,35 @@
+[
+  {
+    "code": "nl",
+    "name": "Нидерланды",
+    "flag": "🇳🇱",
+    "panel_url": "https://1.2.3.4:2053/SECRETPATH",
+    "username": "admin",
+    "password": "strong-password",
+    "inbound_id": 1,
+    "host": "1.2.3.4",
+    "verify_ssl": false
+  },
+  {
+    "code": "de",
+    "name": "Германия",
+    "flag": "🇩🇪",
+    "panel_url": "https://5.6.7.8:2053/SECRETPATH",
+    "username": "admin",
+    "password": "strong-password",
+    "inbound_id": 1,
+    "host": "5.6.7.8",
+    "verify_ssl": false
+  },
+  {
+    "code": "fi",
+    "name": "Финляндия",
+    "flag": "🇫🇮",
+    "panel_url": "https://9.10.11.12:2053/SECRETPATH",
+    "username": "admin",
+    "password": "strong-password",
+    "inbound_id": 1,
+    "host": "9.10.11.12",
+    "verify_ssl": false
+  }
+]

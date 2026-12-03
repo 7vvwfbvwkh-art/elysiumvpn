@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Elysium VPN</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="static/qrcode.js"></script>
+<style>
+  :root{
+    --bg:#090d16; --card:#111827; --card2:#172033; --line:#222d42;
+    --text:#eef3fb; --muted:#8693a8; --accent:#34e0a1; --accent2:#2aa8ff;
+    --danger:#ff5a6a; --warn:#ffb547; --r:20px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--text);
+    font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
+  body{padding:14px 16px calc(96px + env(safe-area-inset-bottom));min-height:100vh;
+    background:radial-gradient(600px 300px at 80% -80px,rgba(42,168,255,.18),transparent 70%),
+               radial-gradient(500px 280px at -10% 0,rgba(52,224,161,.12),transparent 70%),var(--bg)}
+  button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+  [hidden]{display:none!important}
+
+  /* top */
+  .top{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+  .logo{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));color:#04121c}
+  .top h1{font-size:18px;margin:0;font-weight:700;letter-spacing:-.2px;flex:1}
+  .avatar{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;
+    background:var(--card2);border:1px solid var(--line);color:var(--muted);font-size:14px}
+
+  /* hero */
+  .hero{position:relative;overflow:hidden;border-radius:var(--r);padding:22px 20px;margin-bottom:22px;
+    background:linear-gradient(160deg,#13203a,#0f1626 60%);border:1px solid var(--line)}
+  .hero .ring{position:absolute;right:-30px;top:-30px;width:170px;height:170px;border-radius:50%;
+    border:1px solid rgba(52,224,161,.25);box-shadow:0 0 0 22px rgba(52,224,161,.05),0 0 0 44px rgba(52,224,161,.03)}
+  .hero.off .ring{border-color:rgba(134,147,168,.2);box-shadow:0 0 0 22px rgba(134,147,168,.04),0 0 0 44px rgba(134,147,168,.02)}
+  .hero .shield{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;margin-bottom:14px;
+    background:rgba(52,224,161,.12);color:var(--accent)}
+  .hero.off .shield{background:rgba(134,147,168,.12);color:var(--muted)}
+  .hero h2{margin:0 0 4px;font-size:22px;letter-spacing:-.3px}
+  .hero p{margin:0;color:var(--muted)}
+
+  h3{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 10px 4px;font-weight:600}
+
+  /* servers */
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:22px}
+  .srv{position:relative;text-align:left;padding:14px;border-radius:16px;background:var(--card);
+    border:1.5px solid var(--line);transition:transform .12s,border-color .15s,background .15s}
+  .srv:active{transform:scale(.97)}
+  .srv.sel{border-color:var(--accent);background:linear-gradient(160deg,rgba(52,224,161,.12),var(--card) 70%)}
+  .srv .flag{font-size:28px;line-height:1;margin-bottom:10px;display:block}
+  .srv .name{font-weight:600}
+  .srv .meta{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);margin-top:2px}
+  .dot{width:7px;height:7px;border-radius:50%;background:#4b566b}
+  .dot.on{background:var(--accent);box-shadow:0 0 8px var(--accent)}
+  .dot.off{background:var(--danger)}
+  .srv .badge{position:absolute;top:12px;right:12px;font-size:11px;padding:2px 7px;border-radius:20px;
+    background:rgba(42,168,255,.15);color:var(--accent2);font-weight:600}
+
+  /* cards */
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px;margin-bottom:22px}
+  .card-head{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+  .card-head .flag{font-size:24px}
+  .card-head b{font-size:16px}
+  .card-head small{display:block;color:var(--muted);font-size:12.5px}
+  .linkbox{font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;color:#b8c4d8;background:var(--bg);
+    border:1px dashed var(--line);border-radius:12px;padding:10px 12px;word-break:break-all;margin-bottom:12px}
+  .row{display:flex;gap:10px}
+  .btn{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;height:48px;border-radius:14px;
+    font-weight:600;transition:transform .1s,opacity .15s}
+  .btn:active{transform:scale(.97)}
+  .btn[disabled]{opacity:.55;pointer-events:none}
+  .btn.primary{background:linear-gradient(135deg,var(--accent),#22c7b4);color:#03140f}
+  .btn.ghost{background:var(--card2);border:1px solid var(--line)}
+  .btn.full{width:100%;flex:none}
+  .qr{display:grid;place-items:center;margin-top:14px;padding:14px;background:#fff;border-radius:16px}
+  .qr img,.qr canvas{display:block;max-width:100%;height:auto}
+  .traffic{margin-top:16px}
+  .traffic .t{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:6px}
+  .traffic .t b{color:var(--text);font-weight:600}
+  .bar{height:6px;background:var(--card2);border-radius:6px;overflow:hidden}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:6px}
+  .warn{margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(255,90,106,.1);color:#ffb3bb;font-size:13px}
+  .empty{text-align:center;padding:6px 0 2px}
+  .empty p{color:var(--muted);margin:0 0 14px}
+
+  /* guide */
+  .seg{display:flex;background:var(--bg);border-radius:12px;padding:3px;margin-bottom:14px}
+  .seg button{flex:1;height:34px;border-radius:9px;font-size:13.5px;font-weight:600;color:var(--muted)}
+  .seg button.on{background:var(--card2);color:var(--text)}
+  ol.steps{list-style:none;margin:0;padding:0;counter-reset:s}
+  ol.steps li{counter-increment:s;position:relative;padding:0 0 12px 36px;color:#cdd6e4}
+  ol.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:24px;height:24px;border-radius:8px;
+    background:var(--card2);color:var(--accent);font-size:12.5px;font-weight:700;display:grid;place-items:center}
+  ol.steps a{color:var(--accent2);text-decoration:none;font-weight:600}
+
+  /* states */
+  .center{text-align:center;padding:50px 10px}
+  .center .big{font-size:56px;margin-bottom:12px}
+  .center h2{margin:0 0 6px}
+  .center p{color:var(--muted);margin:0 0 22px}
+  .spinner{width:34px;height:34px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);
+    animation:spin .8s linear infinite;margin:80px auto}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* admin */
+  .user{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .user:last-child{border-bottom:0}
+  .user .info{flex:1;min-width:0}
+  .user .info b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .user .info small{color:var(--muted)}
+  .pill{font-size:11.5px;padding:2px 8px;border-radius:20px;font-weight:600;margin-left:6px}
+  .pill.pending{background:rgba(255,181,71,.15);color:var(--warn)}
+  .pill.active{background:rgba(52,224,161,.14);color:var(--accent)}
+  .pill.blocked{background:rgba(255,90,106,.14);color:var(--danger)}
+  .mini{height:34px;padding:0 12px;border-radius:10px;font-size:13px;font-weight:600}
+  .mini.ok{background:rgba(52,224,161,.15);color:var(--accent)}
+  .mini.no{background:rgba(255,90,106,.13);color:var(--danger)}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;text-align:center}
+  .stat b{display:block;font-size:22px}
+  .stat small{color:var(--muted);font-size:12px}
+
+  /* tabbar */
+  .tabbar{position:fixed;left:16px;right:16px;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:6px;
+    padding:6px;border-radius:18px;background:rgba(17,24,39,.85);backdrop-filter:blur(14px);
+    -webkit-backdrop-filter:blur(14px);border:1px solid var(--line)}
+  .tabbar button{flex:1;height:44px;border-radius:13px;font-weight:600;font-size:14px;color:var(--muted);
+    display:flex;align-items:center;justify-content:center;gap:7px}
+  .tabbar button.on{background:var(--card2);color:var(--text)}
+
+  .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,20px);
+    opacity:0;background:#1f2a3f;border:1px solid var(--line);padding:10px 16px;border-radius:12px;font-weight:600;
+    font-size:14px;transition:all .25s;pointer-events:none;white-space:nowrap;z-index:10}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="logo">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/></svg>
+  </div>
+  <h1>Elysium VPN</h1>
+  <div class="avatar" id="avatar">·</div>
+</header>
+
+<section id="s-loading"><div class="spinner"></div></section>
+
+<section id="s-outside" hidden>
+  <div class="center"><div class="big">📱</div><h2>Откройте в Telegram</h2>
+    <p>Это приложение работает только внутри бота.</p></div>
+</section>
+
+<section id="s-error" hidden>
+  <div class="center"><div class="big">⚠️</div><h2>Что-то пошло не так</h2>
+    <p id="error-text"></p><button class="btn ghost full" onclick="load()">Попробовать снова</button></div>
+</section>
+
+<section id="s-pending" hidden>
+  <div class="center"><div class="big">⏳</div><h2>Заявка на рассмотрении</h2>
+    <p>Администратор скоро откроет доступ — бот пришлёт сообщение.</p>
+    <button class="btn ghost full" onclick="load()">Проверить снова</button></div>
+</section>
+
+<section id="s-blocked" hidden>
+  <div class="center"><div class="big">⛔</div><h2>Доступ закрыт</h2>
+    <p>Обратитесь к администратору.</p></div>
+</section>
+
+<section id="s-main" hidden>
+  <div class="hero off" id="hero">
+    <div class="ring"></div>
+    <div class="shield">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg>
+    </div>
+    <h2 id="hero-title">Выберите страну</h2>
+    <p id="hero-sub">Ключ создаётся за пару секунд</p>
+  </div>
+
+  <h3>Страны</h3>
+  <div class="grid" id="servers"></div>
+
+  <div class="card" id="key-card"></div>
+
+  <h3>Как подключиться</h3>
+  <div class="card">
+    <div class="seg" id="seg">
+      <button data-os="android" class="on">Android</button>
+      <button data-os="ios">iPhone</button>
+      <button data-os="pc">Компьютер</button>
+    </div>
+    <ol class="steps" id="guide"></ol>
+  </div>
+</section>
+
+<section id="s-admin" hidden>
+  <div class="stats" id="stats"></div>
+  <h3>Пользователи</h3>
+  <div class="card" id="users" style="padding:4px 18px"></div>
+</section>
+
+<nav class="tabbar" id="tabbar" hidden>
+  <button data-tab="main" class="on">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/></svg>VPN</button>
+  <button data-tab="admin">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 010 7M18 14.6c1.9.7 3.1 2.6 3.5 5.4"/></svg>Админка</button>
+</nav>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const tg = window.Telegram && window.Telegram.WebApp;
+const $ = s => document.querySelector(s);
+const state = { me: null, selected: null, keys: {}, status: {}, os: 'android', tab: 'main' };
+
+const GUIDES = {
+  android: [
+    'Установите <a href="#" data-link="https://github.com/hiddify/hiddify-app/releases/latest">Hiddify</a> или <a href="#" data-link="https://github.com/2dust/v2rayNG/releases/latest">v2rayNG</a> (есть и в Google Play).',
+    'Выберите страну выше и нажмите «Скопировать».',
+    'В приложении нажмите «+» → «Добавить из буфера обмена».',
+    'Нажмите кнопку подключения. Готово 🎉'
+  ],
+  ios: [
+    'Установите из App Store <b>Streisand</b>, <b>V2Box</b> или <b>Hiddify</b>.',
+    'Выберите страну выше и нажмите «Скопировать».',
+    'В приложении нажмите «+» → «Добавить из буфера» и разрешите VPN-профиль.',
+    'Включите переключатель. Готово 🎉'
+  ],
+  pc: [
+    'Скачайте <a href="#" data-link="https://github.com/hiddify/hiddify-app/releases/latest">Hiddify</a> (Windows, macOS, Linux) или <a href="#" data-link="https://github.com/2dust/v2rayN/releases/latest">v2rayN</a> (Windows).',
+    'Нажмите «Скопировать» здесь или отсканируйте QR с другого устройства.',
+    'В приложении: «Новый профиль» → «Добавить из буфера обмена».',
+    'Включите VPN-режим (TUN / системный прокси) и подключитесь.'
+  ]
+};
+
+/* ---------- helpers ---------- */
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function haptic(type){ try{ tg.HapticFeedback.notificationOccurred(type) }catch(e){} }
+function tap(){ try{ tg.HapticFeedback.impactOccurred('light') }catch(e){} }
+function fmtBytes(b){
+  if(!b) return '0 МБ';
+  const gb = b / 1024**3;
+  return gb >= 1 ? gb.toFixed(gb >= 10 ? 0 : 1) + ' ГБ' : Math.max(1, Math.round(b / 1024**2)) + ' МБ';
+}
+let toastTimer;
+function toast(text){
+  const t = $('#toast'); t.textContent = text; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+function show(id){
+  document.querySelectorAll('body > section').forEach(s => s.hidden = true);
+  $(id).hidden = false;
+}
+async function api(path, method = 'GET'){
+  const r = await fetch(path, { method, headers: { 'X-Init-Data': (tg && tg.initData) || '' } });
+  let data = {}; try { data = await r.json() } catch(e){}
+  if(!r.ok) throw new Error(data.error || ('Ошибка ' + r.status));
+  return data;
+}
+async function copy(text){
+  try { await navigator.clipboard.writeText(text); return true } catch(e){}
+  const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy') } catch(e){}
+  ta.remove(); return ok;
+}
+function openLink(url){ if(tg && tg.openLink) tg.openLink(url); else window.open(url, '_blank'); }
+
+/* ---------- load ---------- */
+async function load(){
+  show('#s-loading');
+  if(!tg || !tg.initData){ show('#s-outside'); return; }
+  try { state.me = await api('/api/me'); }
+  catch(e){ $('#error-text').textContent = e.message; show('#s-error'); return; }
+
+  const u = state.me.user;
+  $('#avatar').textContent = (u.name || '?').trim().charAt(0).toUpperCase();
+
+  if(u.status === 'pending'){ show('#s-pending'); return; }
+  if(u.status === 'blocked'){ show('#s-blocked'); return; }
+
+  $('#tabbar').hidden = !state.me.is_admin;
+  if(!state.selected){
+    const withKey = state.me.servers.find(s => s.has_key);
+    state.selected = (withKey || state.me.servers[0] || {}).code;
+  }
+  switchTab(state.tab);
+  renderServers(); renderGuide();
+  selectServer(state.selected, true);
+  loadStatus();
+}
+
+async function loadStatus(){
+  try { state.status = await api('/api/status'); renderServers(); } catch(e){}
+}
+
+/* ---------- servers ---------- */
+function renderServers(){
+  $('#servers').innerHTML = state.me.servers.map(s => {
+    const st = state.status[s.code];
+    const dot = st === undefined ? '' : st ? 'on' : 'off';
+    const label = st === undefined ? 'проверка…' : st ? 'онлайн' : 'недоступен';
+    return `<button class="srv ${s.code === state.selected ? 'sel' : ''}" data-code="${esc(s.code)}">
+      ${s.has_key ? '<span class="badge">ключ</span>' : ''}
+      <span class="flag">${esc(s.flag || '🌐')}</span>
+      <div class="name">${esc(s.name)}</div>
+      <div class="meta"><span class="dot ${dot}"></span>${label}</div>
+    </button>`;
+  }).join('');
+}
+$('#servers').addEventListener('click', e => {
+  const b = e.target.closest('.srv'); if(!b) return;
+  tap(); selectServer(b.dataset.code);
+});
+
+function serverByCode(code){ return state.me.servers.find(s => s.code === code); }
+
+async function selectServer(code, silent){
+  if(!code) return;
+  state.selected = code; renderServers();
+  const s = serverByCode(code);
+  if(s.has_key && !state.keys[code]){
+    renderKeyLoading(s);
+    try { const r = await api('/api/key/' + encodeURIComponent(code)); state.keys[code] = r.key; }
+    catch(e){ renderKeyError(s, e.message); return; }
+  }
+  if(state.selected === code) renderKey(s);
+}
+
+/* ---------- key card ---------- */
+function head(s, sub){
+  return `<div class="card-head"><span class="flag">${esc(s.flag || '🌐')}</span>
+    <div><b>${esc(s.name)}</b><small>${sub}</small></div></div>`;
+}
+function setHero(on, title, sub){
+  $('#hero').classList.toggle('off', !on);
+  $('#hero-title').textContent = title; $('#hero-sub').textContent = sub;
+}
+function renderKeyLoading(s){
+  $('#key-card').innerHTML = head(s, 'Загружаем ключ…') + '<div class="spinner" style="margin:20px auto"></div>';
+}
+function renderKeyError(s, msg){
+  $('#key-card').innerHTML = head(s, 'Ошибка') + `<div class="warn">${esc(msg)}</div>
+    <button class="btn ghost full" style="margin-top:12px" id="retry">Повторить</button>`;
+  $('#retry').onclick = () => { delete state.keys[s.code]; selectServer(s.code); };
+}
+function renderKey(s){
+  const k = state.keys[s.code];
+  if(!k){
+    setHero(false, 'Выберите страну', 'Ключ создаётся за пару секунд');
+    $('#key-card').innerHTML = head(s, 'Ключа для этой страны ещё нет') + `
+      <div class="empty"><p>Нажмите кнопку — ключ появится здесь вместе с QR-кодом.</p>
+      <button class="btn primary full" id="create">Получить ключ</button></div>`;
+    $('#create').onclick = () => createKey(s);
+    return;
+  }
+  setHero(k.enable, k.enable ? 'Ключ готов' : 'Ключ отключён',
+          k.enable ? `${s.flag || ''} ${s.name} · скопируйте и вставьте в приложение` : 'Обратитесь к администратору');
+
+  const used = (k.up || 0) + (k.down || 0);
+  const limited = k.total > 0;
+  const pct = limited ? Math.min(100, used / k.total * 100) : 0;
+  $('#key-card').innerHTML = head(s, 'VLESS · Reality') + `
+    <div class="linkbox">${esc(k.link.length > 110 ? k.link.slice(0, 110) + '…' : k.link)}</div>
+    <div class="row">
+      <button class="btn primary" id="copy">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15V5a2 2 0 012-2h10"/></svg>Скопировать</button>
+      <button class="btn ghost" id="qrbtn">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3M21 14v.01M17 21h4v-4M14 18v3"/></svg>QR-код</button>
+    </div>
+    <div class="qr" id="qr" hidden></div>
+    <div class="traffic">
+      <div class="t"><span>Трафик</span><b>${fmtBytes(used)}${limited ? ' из ' + fmtBytes(k.total) : ' · безлимит'}</b></div>
+      ${limited ? `<div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div>` : ''}
+    </div>
+    ${k.enable ? '' : '<div class="warn">Ключ отключён — подключение работать не будет.</div>'}`;
+
+  $('#copy').onclick = async () => {
+    if(await copy(k.link)){ haptic('success'); toast('Ключ скопирован ✓'); }
+    else { haptic('error'); toast('Не удалось скопировать'); }
+  };
+  $('#qrbtn').onclick = () => {
+    tap();
+    const box = $('#qr');
+    if(!box.hidden){ box.hidden = true; return; }
+    box.innerHTML = ''; box.hidden = false;
+    if(window.qrcode){
+      const qr = qrcode(0, 'L'); qr.addData(k.link); qr.make();
+      box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+      const svg = box.querySelector('svg'); svg.style.width = '240px'; svg.style.height = '240px';
+    } else { box.textContent = 'QR не загрузился'; }
+  };
+}
+
+async function createKey(s){
+  const btn = $('#create'); btn.disabled = true; btn.textContent = 'Создаём…';
+  try {
+    const r = await api('/api/key/' + encodeURIComponent(s.code), 'POST');
+    state.keys[s.code] = r.key; s.has_key = true;
+    haptic('success'); toast('Ключ создан 🎉');
+    renderServers(); renderKey(s);
+  } catch(e){
+    haptic('error'); toast(e.message);
+    btn.disabled = false; btn.textContent = 'Получить ключ';
+  }
+}
+
+/* ---------- guide ---------- */
+function renderGuide(){
+  document.querySelectorAll('#seg button').forEach(b => b.classList.toggle('on', b.dataset.os === state.os));
+  $('#guide').innerHTML = GUIDES[state.os].map(s => `<li>${s}</li>`).join('');
+}
+$('#seg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if(!b) return;
+  tap(); state.os = b.dataset.os; renderGuide();
+});
+$('#guide').addEventListener('click', e => {
+  const a = e.target.closest('a[data-link]'); if(!a) return;
+  e.preventDefault(); openLink(a.dataset.link);
+});
+
+/* ---------- admin ---------- */
+function switchTab(tab){
+  state.tab = tab;
+  document.querySelectorAll('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  if(tab === 'admin'){ show('#s-admin'); loadUsers(); }
+  else show('#s-main');
+}
+$('#tabbar').addEventListener('click', e => {
+  const b = e.target.closest('button'); if(!b) return;
+  tap(); switchTab(b.dataset.tab);
+});
+
+const STATUS_RU = { pending: 'ждёт', active: 'активен', blocked: 'заблокирован' };
+async function loadUsers(){
+  $('#users').innerHTML = '<div class="spinner" style="margin:24px auto"></div>';
+  let users;
+  try { users = (await api('/api/admin/users')).users; }
+  catch(e){ $('#users').innerHTML = `<div class="warn" style="margin:14px 0">${esc(e.message)}</div>`; return; }
+
+  const count = st => users.filter(u => u.status === st).length;
+  $('#stats').innerHTML = `
+    <div class="stat"><b>${count('active')}</b><small>активных</small></div>
+    <div class="stat"><b style="color:var(--warn)">${count('pending')}</b><small>ждут</small></div>
+    <div class="stat"><b>${users.reduce((a, u) => a + u.keys, 0)}</b><small>ключей</small></div>`;
+
+  if(!users.length){ $('#users').innerHTML = '<p style="color:var(--muted);text-align:center">Пока никого нет</p>'; return; }
+  $('#users').innerHTML = users.map(u => {
+    let actions = '';
+    if(!u.is_admin){
+      if(u.status !== 'active') actions += `<button class="mini ok" data-uid="${u.id}" data-act="approve">${u.status === 'pending' ? 'Одобрить' : 'Вернуть'}</button>`;
+      if(u.status !== 'blocked') actions += `<button class="mini no" data-uid="${u.id}" data-act="block">${u.status === 'pending' ? 'Отклонить' : 'Блок'}</button>`;
+    }
+    return `<div class="user">
+      <div class="info"><b>${esc(u.name || 'Без имени')}${u.is_admin ? ' 👑' : ''}<span class="pill ${u.status}">${STATUS_RU[u.status] || u.status}</span></b>
+        <small>${u.username ? '@' + esc(u.username) + ' · ' : ''}ключей: ${u.keys}</small></div>
+      <div class="row" style="gap:6px;flex:none">${actions}</div>
+    </div>`;
+  }).join('');
+}
+$('#users').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-act]'); if(!b) return;
+  b.disabled = true;
+  try {
+    await api(`/api/admin/users/${b.dataset.uid}/${b.dataset.act}`, 'POST');
+    haptic('success'); toast(b.dataset.act === 'approve' ? 'Доступ открыт' : 'Пользователь заблокирован');
+    loadUsers();
+  } catch(err){ haptic('error'); toast(err.message); b.disabled = false; }
+});
+
+/* ---------- init ---------- */
+if(tg){
+  tg.ready(); tg.expand();
+  try { tg.setHeaderColor('#090d16'); tg.setBackgroundColor('#090d16'); } catch(e){}
+}
+load();
+</script>
+</body>
+</html>
