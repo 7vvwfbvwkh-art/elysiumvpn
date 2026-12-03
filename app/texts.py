@@ -61,18 +61,30 @@ def welcome_active(name: str, user: dict) -> str:
             f"Нажмите «Открыть Elysium»: там страны, ваш ключ, QR-код и инструкция.")
 
 
-def welcome_pending(name: str) -> str:
+def welcome_pending(name: str, club: bool = False) -> str:
     return (f"{HEADER}\n\n"
             f"Здравствуйте, <b>{esc(name)}</b>.\n"
             f"<blockquote>Elysium — закрытый клуб. Ваша заявка на Premium-доступ "
             f"передана администратору.</blockquote>\n"
-            f"Как только её одобрят, я пришлю приглашение.")
+            f"Как только её одобрят, я пришлю приглашение."
+            + ("\n\n<i>Участникам клуба Elysium с Premium+ доступ открывается автоматически.</i>" if club else ""))
 
 
 def welcome_expired(name: str, user: dict, can_buy: bool) -> str:
     tail = ("Продлите Premium кнопкой ниже: доступ вернётся сразу после оплаты."
             if can_buy else "Чтобы продлить Premium, напишите администратору.")
     return f"{HEADER}\n\n<b>{esc(name)}</b>, ваш Premium закончился.\n{premium_block(user)}\n{tail}"
+
+
+def club_granted(user: dict) -> str:
+    return (f"{HEADER}\n\n✦ <b>Elysium VPN входит в ваш Premium+</b>\n"
+            f"{premium_block(user)}\n"
+            f"Доступ продлевается вместе с подпиской в клубе. Выберите страну и подключайтесь.")
+
+
+def club_expired() -> str:
+    return (f"{HEADER}\n\n<b>Premium+ в клубе закончился</b> — ключи приостановлены.\n"
+            f"Продлите Premium+ в клубе Elysium, и VPN включится сам.")
 
 
 def welcome_blocked() -> str:

@@ -354,9 +354,12 @@ async function evLoad(){
   if(u.status === 'pending'){ evShow('#s-pending'); return; }
   if(u.status === 'blocked'){ evShow('#s-blocked'); return; }
   if(u.status === 'expired'){
+    const club = u.source === 'club' && state.me.club_bot;
     $('#expired-text').textContent = (u.expires_text ? 'Действовал до ' + u.expires_text + '. ' : '') +
-      (state.me.plans.length ? 'Продлите — доступ вернётся сразу после оплаты.' : 'Чтобы продлить, напишите администратору.');
-    $('#expired-plans').innerHTML = plansHtml(state.me.plans);
+      (club ? 'Продлите Premium+ в клубе Elysium — VPN включится сам.' :
+       state.me.plans.length ? 'Продлите — доступ вернётся сразу после оплаты.' : 'Чтобы продлить, напишите администратору.');
+    $('#expired-plans').innerHTML = club
+      ? `<button class="btn primary" data-club="1">Premium+ в клубе Elysium</button>` : plansHtml(state.me.plans);
     evShow('#s-expired'); return;
   }
   renderPremium();
@@ -384,13 +387,20 @@ function plansHtml(plans){
 function renderPremium(){
   const u = state.me.user, box = $('#prem');
   const when = u.expires_at ? `до ${evEsc(u.expires_text)}` : 'бессрочно';
-  const left = u.expires_at ? `осталось ${u.days_left} ${plural(u.days_left)}` : 'без ограничений по сроку';
-  box.innerHTML = `<div class="star">金</div><div class="t"><b>PREMIUM</b><span>${when}</span><small>${left}</small></div>` +
-    (state.me.plans.length ? `<button class="mini gold" data-buy="${state.me.plans[0].days}">Продлить</button>` : '');
+  const club = u.source === 'club';
+  const left = club ? 'входит в Premium+ клуба · продлевается вместе с ним'
+    : u.expires_at ? `осталось ${u.days_left} ${plural(u.days_left)}` : 'без ограничений по сроку';
+  box.innerHTML = `<div class="star">金</div><div class="t"><b>${club ? 'PREMIUM+' : 'PREMIUM'}</b><span>${when}</span><small>${left}</small></div>` +
+    (!club && state.me.plans.length ? `<button class="mini gold" data-buy="${state.me.plans[0].days}">Продлить</button>` : '');
   box.hidden = false;
 }
 function plural(n){ n = Math.abs(n) % 100; const k = n % 10;
   return (n > 10 && n < 20) ? 'дней' : k === 1 ? 'день' : (k >= 2 && k <= 4) ? 'дня' : 'дней'; }
+document.addEventListener('click', e => {
+  const c = e.target.closest('[data-club]'); if(!c || !state.me.club_bot) return;
+  evTap(); const u = 'https://t.me/' + state.me.club_bot;
+  if(tg && tg.openTelegramLink) tg.openTelegramLink(u); else evOpenLink(u);
+});
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-buy]'); if(!b) return;
   evTap(); b.disabled = true;

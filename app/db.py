@@ -38,6 +38,8 @@ class Database:
             cols = {r[1] for r in await cur.fetchall()}
         if "expires_at" not in cols:   # NULL = бессрочно
             await self.conn.execute("ALTER TABLE users ADD COLUMN expires_at INTEGER")
+        if "source" not in cols:       # откуда доступ: admin (выдал админ/оплата здесь) | club (Premium+ в клубе)
+            await self.conn.execute("ALTER TABLE users ADD COLUMN source TEXT NOT NULL DEFAULT 'admin'")
         if "reminded" not in cols:
             await self.conn.execute("ALTER TABLE users ADD COLUMN reminded INTEGER NOT NULL DEFAULT 0")
         await self.conn.commit()
@@ -82,6 +84,10 @@ class Database:
     async def set_expiry(self, tg_id: int, expires_at: int | None) -> None:
         await self.conn.execute("UPDATE users SET expires_at = ?, reminded = 0 WHERE tg_id = ?",
                                 (expires_at, tg_id))
+        await self.conn.commit()
+
+    async def set_source(self, tg_id: int, source: str) -> None:
+        await self.conn.execute("UPDATE users SET source = ? WHERE tg_id = ?", (source, tg_id))
         await self.conn.commit()
 
     async def set_reminded(self, tg_id: int) -> None:

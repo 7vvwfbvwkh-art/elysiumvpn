@@ -55,6 +55,7 @@ def create_web_app(svc: VPNService) -> web.Application:
         return web.json_response({
             "user": svc.public_user(user),
             "is_admin": svc.is_admin(tg["id"]),
+            "club_bot": st.club_bot if svc.club_on else None,
             "plans": [{"days": d, "stars": p} for d, p in ((30, st.stars_month), (365, st.stars_year))
                       if p and svc.can_buy and not svc.is_admin(tg["id"])],
             "servers": [{"code": s.code, "name": s.name, "flag": s.flag, "has_key": s.code in keys}

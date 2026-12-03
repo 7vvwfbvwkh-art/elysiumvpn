@@ -34,6 +34,9 @@ class Settings:
     default_days: int = 30        # срок Premium при одобрении заявки (0 = навсегда)
     stars_month: int = 0          # цена 30 дней в Telegram Stars (0 = оплата выключена)
     stars_year: int = 0           # цена 365 дней в Telegram Stars
+    club_url: str = ""            # клуб знакомств Elysium: адрес (https://….workers.dev)
+    club_key: str = ""            # общий секрет с клубом (VPN_PARTNER_KEY в Cloudflare)
+    club_bot: str = ""            # @username бота клуба — для кнопки «Оформить Premium+»
 
 
 def _require(name: str) -> str:
@@ -83,4 +86,7 @@ def load_settings() -> Settings:
         default_days=int(os.getenv("DEFAULT_DAYS", "30")),
         stars_month=int(os.getenv("STARS_MONTH", "0")),
         stars_year=int(os.getenv("STARS_YEAR", "0")),
+        club_url=os.getenv("CLUB_URL", "").strip().rstrip("/"),
+        club_key=os.getenv("CLUB_KEY", "").strip(),
+        club_bot=os.getenv("CLUB_BOT", "").strip().lstrip("@"),
     )

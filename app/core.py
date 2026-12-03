@@ -5,18 +5,20 @@ import secrets
 import time
 import uuid as uuidlib
 
+import aiohttp
 from aiogram import Bot
 from aiogram.types import LabeledPrice
 
 from . import texts
 from .config import Settings
 from .db import Database
-from .keyboards import admin_request_kb, buy_kb, buy_rows, open_app_kb
+from .keyboards import admin_request_kb, buy_kb, buy_rows, club_kb, open_app_kb
 from .xui import XUIClient, XUIError
 
 log = logging.getLogger(__name__)
 DAY = 86400
 REMIND_BEFORE = 3 * DAY
+FOREVER = 4102444800   # «без срока» в ответе клуба (владелец)
 
 
 class AccessDenied(Exception):
@@ -62,19 +64,78 @@ class VPNService:
             await self.db.set_status(tg_id, "active")
             await self.db.set_expiry(tg_id, None)
             user = await self.db.get_user(tg_id)
+        if user["status"] in ("pending", "expired"):
+            user = await self.sync_club(user)
         if created and user["status"] == "pending":
             for admin_id in self.settings.admin_ids:
                 await self._send(admin_id, texts.admin_new_request(user), admin_request_kb(tg_id))
         return await self.check_expiry(user)
 
+    # ---------- клуб знакомств Elysium: VPN входит в Premium+ ----------
+    @property
+    def club_on(self) -> bool:
+        return bool(self.settings.club_url and len(self.settings.club_key) >= 24)
+
+    async def club_until(self, tg_id: int) -> int | None:
+        """До какого времени у человека Premium+ в клубе. 0 — нет; None — клуб не ответил."""
+        if not self.club_on:
+            return None
+        url = f"{self.settings.club_url}/api/partner/vpn"
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8)) as s:
+                async with s.get(url, params={"tg_id": str(tg_id)},
+                                 headers={"Authorization": f"Bearer {self.settings.club_key}"}) as r:
+                    if r.status != 200:
+                        log.warning("Клуб ответил %s на запрос о %s", r.status, tg_id)
+                        return None
+                    return int((await r.json()).get("plus_until") or 0)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Клуб недоступен: %s", e)
+            return None
+
+    async def sync_club(self, user: dict) -> dict:
+        """Сверить доступ с подпиской Premium+ в клубе."""
+        tg_id = user["tg_id"]
+        if not self.club_on or self.is_admin(tg_id) or user["status"] == "blocked":
+            return user
+        until = await self.club_until(tg_id)
+        if until is None:            # клуб не ответил — ничего не меняем
+            return user
+        now = int(time.time())
+        exp = user.get("expires_at")
+        if until > now:
+            new_exp = None if until >= FOREVER else until
+            if user["status"] == "active" and user.get("source") != "club" and (exp is None or (new_exp and exp >= new_exp)):
+                return user          # у человека и так доступ дольше (выдал админ)
+            was_active = user["status"] == "active"
+            await self.db.set_expiry(tg_id, new_exp)
+            await self.db.set_source(tg_id, "club")
+            if not was_active:
+                await self._apply_status(tg_id, "active")
+            user = await self.db.get_user(tg_id)
+            if not was_active:
+                await self._send(tg_id, texts.club_granted(user), open_app_kb(self.settings.webapp_url))
+            return user
+        if user.get("source") == "club" and user["status"] == "active" and (exp is None or exp > now):
+            # Premium+ в клубе закончился или возвращён — доступ до сегодняшнего дня
+            await self.db.set_expiry(tg_id, now)
+            user = await self.db.get_user(tg_id)
+        return user
+
     async def check_expiry(self, user: dict) -> dict:
         """Если срок вышел — переводит в expired (и отключает ключи)."""
         exp = user.get("expires_at")
+        if user["status"] == "active" and exp is not None and exp <= time.time() and user.get("source") == "club":
+            user = await self.sync_club(user)          # подписка в клубе могла продлиться
+            exp = user.get("expires_at")
         if user["status"] == "active" and exp is not None and exp <= time.time():
             await self._apply_status(user["tg_id"], "expired")
             user = await self.db.get_user(user["tg_id"])
-            await self._send(user["tg_id"], texts.expired_notice(self.can_buy),
-                             buy_kb(self.settings.stars_month, self.settings.stars_year))
+            if user.get("source") == "club":
+                await self._send(user["tg_id"], texts.club_expired(), club_kb(self.settings.club_bot))
+            else:
+                await self._send(user["tg_id"], texts.expired_notice(self.can_buy),
+                                 buy_kb(self.settings.stars_month, self.settings.stars_year))
         return user
 
     async def _apply_status(self, tg_id: int, status: str) -> None:
@@ -103,6 +164,7 @@ class VPNService:
             base = cur if (cur and cur > now and user["status"] == "active") else now
             expires = base + days * DAY
         await self.db.set_expiry(tg_id, expires)
+        await self.db.set_source(tg_id, "admin")
         if user["status"] != "active":
             await self._apply_status(tg_id, "active")
         user = await self.db.get_user(tg_id)
@@ -128,7 +190,7 @@ class VPNService:
             exp = user["expires_at"]
             if exp <= now:
                 await self.check_expiry(user)
-            elif exp - now <= REMIND_BEFORE and not user["reminded"]:
+            elif exp - now <= REMIND_BEFORE and not user["reminded"] and user.get("source") != "club":
                 await self.db.set_reminded(user["tg_id"])
                 await self._send(user["tg_id"], texts.reminder(user, self.can_buy),
                                  buy_kb(self.settings.stars_month, self.settings.stars_year))
@@ -141,6 +203,7 @@ class VPNService:
             "expires_text": texts.fmt_date(exp) if exp else None,
             "days_left": texts.days_left(exp) if exp else None,
             "is_admin": self.is_admin(user["tg_id"]),
+            "source": user.get("source") or "admin",
         }
 
     # ---------- оплата Telegram Stars ----------

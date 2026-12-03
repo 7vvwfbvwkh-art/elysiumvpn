@@ -401,6 +401,49 @@ import sys, json; e = json.load(sys.stdin); print(e["panel_url"], e["api_token"]
   ok "Страна добавлена! Откройте мини-приложение — она уже в списке."
 }
 
+set_env() { # set_env KEY VALUE — заменить или добавить строку в .env
+  KEY="$1" VAL="$2" FILE="$APP_DIR/.env" python3 -c '
+import os, re
+f, k, v = os.environ["FILE"], os.environ["KEY"], os.environ["VAL"]
+lines = open(f, encoding="utf-8").read().splitlines()
+lines = [l for l in lines if not re.match(r"\s*#?\s*" + re.escape(k) + r"=", l)] + [k + "=" + v]
+open(f, "w", encoding="utf-8").write("\n".join(lines) + "\n")'
+}
+
+mode_club() {
+  [[ -f "$APP_DIR/.env" ]] || die "Сначала установите бота (пункт 1)."
+  echo -e "\n${B}Подключение клуба знакомств Elysium${N}"
+  echo "Участники клуба с Premium+ будут получать VPN автоматически, без заявки."
+  local url bot key vpnbot token code
+  url=$(ask "Адрес клуба (например, https://elysium.имя.workers.dev):" | tr -d '[:space:]')
+  url=${url%/}; [[ "$url" == https://* ]] || url="https://$url"
+  bot=$(ask "Username бота клуба (например, @elysium_club_bot):" | tr -d '[:space:]@')
+  key=$(grep -E '^CLUB_KEY=' "$APP_DIR/.env" | cut -d= -f2- || true)
+  [[ ${#key} -ge 24 ]] || key=$(rand_hex 24)
+  token=$(grep -E '^BOT_TOKEN=' "$APP_DIR/.env" | cut -d= -f2-)
+  vpnbot=$(curl -fsS --max-time 10 "https://api.telegram.org/bot${token}/getMe" 2>/dev/null | python3 -c 'import sys,json
+try: print(json.load(sys.stdin)["result"]["username"])
+except Exception: pass' || true)
+  set_env CLUB_URL "$url"; set_env CLUB_KEY "$key"; set_env CLUB_BOT "$bot"
+  echo -e "\n${B}Теперь в Cloudflare${N} (dash.cloudflare.com → Workers & Pages → ваш воркер клуба → Settings → Variables and Secrets):"
+  echo -e "  1) Add → тип ${B}Secret${N}, имя ${B}VPN_PARTNER_KEY${N}, значение:"
+  echo -e "     ${G}${key}${N}"
+  echo -e "  2) Add → тип ${B}Text${N}, имя ${B}VPN_BOT_USERNAME${N}, значение: ${G}${vpnbot:-username_вашего_VPN_бота}${N}"
+  echo "  3) Deploy (сохранить)."
+  ask "Когда сохраните — нажмите Enter, я проверю связь…" >/dev/null
+  for _ in 1 2 3; do
+    code=$(curl -s -o /tmp/club-check.json -w '%{http_code}' --max-time 15 -H "Authorization: Bearer $key" "$url/api/partner/vpn?tg_id=1" || true)
+    if [[ "$code" == "200" ]] && grep -q plus_until /tmp/club-check.json; then
+      (cd "$APP_DIR" && docker compose up -d >/dev/null 2>&1)
+      ok "Клуб подключён! Участники с Premium+ получают VPN автоматически."; return
+    fi
+    warn "Клуб ответил: ${code:-нет ответа}. Проверьте, что залили новую версию клуба и сохранили VPN_PARTNER_KEY."
+    ask "Исправили? Enter — проверить ещё раз…" >/dev/null
+  done
+  (cd "$APP_DIR" && docker compose up -d >/dev/null 2>&1)
+  warn "Связи пока нет. Настройки сохранены — когда исправите, запустите пункт 5 ещё раз."
+}
+
 mode_update() {
   [[ -d "$APP_DIR/.git" ]] || die "Бот ещё не установлен (пункт 1)."
   say "Обновляю бота…"
@@ -418,12 +461,14 @@ main() {
   echo "  2) Подготовить сервер для ещё одной страны"
   echo "  3) Добавить страну на основной сервер (вставить код)"
   echo "  4) Обновить бота"
+  echo "  5) Подключить клуб знакомств Elysium (VPN для Premium+)"
   case "$(ask "Номер:")" in
     1) mode_main ;;
     2) mode_node ;;
     3) mode_add ;;
     4) mode_update ;;
-    *) die "Нужно ввести цифру от 1 до 4" ;;
+    5) mode_club ;;
+    *) die "Нужно ввести цифру от 1 до 5" ;;
   esac
 }
 

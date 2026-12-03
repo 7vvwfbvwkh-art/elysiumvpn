@@ -8,7 +8,7 @@ from aiogram.types import CallbackQuery, FSInputFile, Message, PreCheckoutQuery
 
 from . import texts
 from .core import AccessDenied, VPNService
-from .keyboards import buy_kb, buy_rows, open_app_kb
+from .keyboards import buy_kb, buy_rows, club_kb, open_app_kb
 
 log = logging.getLogger(__name__)
 WELCOME_IMG = Path(__file__).parent / "assets" / "welcome.jpg"
@@ -42,7 +42,10 @@ def build_router(svc: VPNService) -> Router:
         if user["status"] == "active":
             await send_card(m, texts.welcome_active(name, user), open_app_kb(url))
         elif user["status"] == "pending":
-            await send_card(m, texts.welcome_pending(name))
+            await send_card(m, texts.welcome_pending(name, svc.club_on),
+                            club_kb(st.club_bot) if svc.club_on else None)
+        elif user["status"] == "expired" and user.get("source") == "club":
+            await send_card(m, texts.club_expired(), club_kb(st.club_bot))
         elif user["status"] == "expired":
             await send_card(m, texts.welcome_expired(name, user, svc.can_buy),
                             buy_kb(st.stars_month, st.stars_year))

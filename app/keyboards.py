@@ -20,6 +20,14 @@ def buy_kb(month: int, year: int) -> InlineKeyboardMarkup | None:
     return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
 
 
+def club_kb(club_bot: str) -> InlineKeyboardMarkup | None:
+    if not club_bot:
+        return None
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="✦ Premium+ в клубе Elysium", url=f"https://t.me/{club_bot}"),
+    ]])
+
+
 def admin_request_kb(tg_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✦ 30 дней", callback_data=f"adm:grant:{tg_id}:30"),
