@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -88,5 +89,5 @@ def load_settings() -> Settings:
         stars_year=int(os.getenv("STARS_YEAR", "0")),
         club_url=os.getenv("CLUB_URL", "").strip().rstrip("/"),
         club_key=os.getenv("CLUB_KEY", "").strip(),
-        club_bot=os.getenv("CLUB_BOT", "").strip().lstrip("@"),
+        club_bot=re.sub(r"^(https?://)?(t\.me/|telegram\.me/)?@?", "", os.getenv("CLUB_BOT", "").strip()).strip("/"),
     )

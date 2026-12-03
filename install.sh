@@ -417,7 +417,7 @@ mode_club() {
   local url bot key vpnbot token code
   url=$(ask "Адрес клуба (например, https://elysium.имя.workers.dev):" | tr -d '[:space:]')
   url=${url%/}; [[ "$url" == https://* ]] || url="https://$url"
-  bot=$(ask "Username бота клуба (например, @elysium_club_bot):" | tr -d '[:space:]@')
+  bot=$(ask "Username бота клуба (например, @elysium_club_bot):" | tr -d '[:space:]' | sed -E 's#^(https?://)?(t\.me/|telegram\.me/)?@?##; s#/+$##')
   key=$(grep -E '^CLUB_KEY=' "$APP_DIR/.env" | cut -d= -f2- || true)
   [[ ${#key} -ge 24 ]] || key=$(rand_hex 24)
   token=$(grep -E '^BOT_TOKEN=' "$APP_DIR/.env" | cut -d= -f2-)
