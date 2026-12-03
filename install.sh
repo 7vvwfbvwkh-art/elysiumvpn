@@ -75,6 +75,7 @@ open_ports() {
 COUNTRIES=(
   "nl|🇳🇱|Нидерланды" "de|🇩🇪|Германия" "fi|🇫🇮|Финляндия" "se|🇸🇪|Швеция" "pl|🇵🇱|Польша"
   "fr|🇫🇷|Франция" "gb|🇬🇧|Великобритания" "us|🇺🇸|США" "tr|🇹🇷|Турция" "kz|🇰🇿|Казахстан"
+  "jp|🇯🇵|Япония" "ru|🇷🇺|Россия" "sg|🇸🇬|Сингапур" "ae|🇦🇪|ОАЭ"
 )
 
 choose_country() {
@@ -99,7 +100,8 @@ choose_country() {
     COUNTRY_NAME=$(ask "Название страны (например, Япония):")
     COUNTRY_CODE=$(ask "Код из 2 латинских букв (например, jp):" | tr '[:upper:]' '[:lower:]')
     [[ "$COUNTRY_CODE" =~ ^[a-z]{2,8}$ ]] || die "Код должен быть латиницей, например jp"
-    COUNTRY_FLAG="🌐"
+    COUNTRY_FLAG=$(python3 -c 'import sys; c=sys.argv[1]
+print("".join(chr(0x1F1E6 + ord(x) - 97) for x in c) if len(c) == 2 else "🌐")' "$COUNTRY_CODE")
   fi
   ok "Страна: $COUNTRY_FLAG $COUNTRY_NAME"
 }
