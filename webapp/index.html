@@ -8,184 +8,223 @@
 <script src="static/qrcode.js"></script>
 <style>
   :root{
-    --bg:#090d16; --card:#111827; --card2:#172033; --line:#222d42;
-    --text:#eef3fb; --muted:#8693a8; --accent:#34e0a1; --accent2:#2aa8ff;
-    --danger:#ff5a6a; --warn:#ffb547; --r:20px;
+    --bg:#050505; --glass:rgba(255,255,255,.045); --glass2:rgba(255,255,255,.08);
+    --line:rgba(255,255,255,.09); --line2:rgba(255,255,255,.16);
+    --text:#f2f0ea; --muted:#8b8a86; --dim:#5c5b58;
+    --shu:#e2412b;            /* 朱 — киноварь, цвет печати-ханко */
+    --matcha:#9fc27e;         /* 抹茶 — онлайн */
+    --kin:#cfae6e;            /* 金 — ожидание */
+    --r:22px;
+    --mincho:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",serif;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;background:var(--bg);color:var(--text);
-    font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
-  body{padding:14px 16px calc(96px + env(safe-area-inset-bottom));min-height:100vh;
-    background:radial-gradient(600px 300px at 80% -80px,rgba(42,168,255,.18),transparent 70%),
-               radial-gradient(500px 280px at -10% 0,rgba(52,224,161,.12),transparent 70%),var(--bg)}
+    font:15px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  body{padding:16px 16px calc(100px + env(safe-area-inset-bottom));min-height:100vh;position:relative}
+
+  /* карбон + виньетка + красное солнце */
+  body::before{content:"";position:fixed;inset:0;z-index:-2;
+    background-color:#070707;
+    background-image:
+      linear-gradient(45deg,rgba(255,255,255,.055) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.055) 75%),
+      linear-gradient(45deg,rgba(255,255,255,.055) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.055) 75%),
+      linear-gradient(135deg,rgba(0,0,0,.55) 25%,transparent 25%,transparent 75%,rgba(0,0,0,.55) 75%);
+    background-size:8px 8px,8px 8px,8px 8px;
+    background-position:0 0,4px 4px,0 0}
+  body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+    background:
+      radial-gradient(220px 220px at 88% 70px,rgba(226,65,43,.22),transparent 70%),
+      radial-gradient(120% 80% at 50% 0%,transparent 40%,rgba(0,0,0,.75) 100%)}
+  .kanji-mark{position:fixed;right:10px;top:50%;transform:translateY(-50%);z-index:-1;pointer-events:none;
+    writing-mode:vertical-rl;font:400 92px/1 var(--mincho);color:rgba(255,255,255,.025);letter-spacing:.1em}
+
   button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   [hidden]{display:none!important}
 
-  /* top */
-  .top{display:flex;align-items:center;gap:10px;margin-bottom:18px}
-  .logo{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;
-    background:linear-gradient(135deg,var(--accent),var(--accent2));color:#04121c}
-  .top h1{font-size:18px;margin:0;font-weight:700;letter-spacing:-.2px;flex:1}
-  .avatar{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;
-    background:var(--card2);border:1px solid var(--line);color:var(--muted);font-size:14px}
+  .glass{background:var(--glass);border:1px solid var(--line);
+    -webkit-backdrop-filter:blur(18px) saturate(140%);backdrop-filter:blur(18px) saturate(140%);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 10px 30px rgba(0,0,0,.35)}
 
-  /* hero */
-  .hero{position:relative;overflow:hidden;border-radius:var(--r);padding:22px 20px;margin-bottom:22px;
-    background:linear-gradient(160deg,#13203a,#0f1626 60%);border:1px solid var(--line)}
-  .hero .ring{position:absolute;right:-30px;top:-30px;width:170px;height:170px;border-radius:50%;
-    border:1px solid rgba(52,224,161,.25);box-shadow:0 0 0 22px rgba(52,224,161,.05),0 0 0 44px rgba(52,224,161,.03)}
-  .hero.off .ring{border-color:rgba(134,147,168,.2);box-shadow:0 0 0 22px rgba(134,147,168,.04),0 0 0 44px rgba(134,147,168,.02)}
-  .hero .shield{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;margin-bottom:14px;
-    background:rgba(52,224,161,.12);color:var(--accent)}
-  .hero.off .shield{background:rgba(134,147,168,.12);color:var(--muted)}
-  .hero h2{margin:0 0 4px;font-size:22px;letter-spacing:-.3px}
-  .hero p{margin:0;color:var(--muted)}
+  /* шапка */
+  .top{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+  .hanko{width:38px;height:38px;border-radius:9px;display:grid;place-items:center;
+    background:var(--shu);color:#fff6ef;font:600 21px/1 var(--mincho);
+    box-shadow:0 0 0 2px rgba(226,65,43,.25),0 6px 18px rgba(226,65,43,.35);transform:rotate(-3deg)}
+  .brand{flex:1;line-height:1.1}
+  .brand h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.32em}
+  .brand small{font:400 11px/1 var(--mincho);color:var(--muted);letter-spacing:.4em}
+  .avatar{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:14px;color:var(--muted)}
 
-  h3{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 10px 4px;font-weight:600}
+  /* главный блок */
+  .hero{position:relative;overflow:hidden;border-radius:var(--r);padding:24px 22px 22px;margin-bottom:26px;min-height:168px}
+  .enso{position:absolute;right:-18px;top:-14px;width:170px;height:170px;opacity:.9;transition:opacity .4s}
+  .enso circle{fill:none;stroke:var(--shu);stroke-linecap:round;transition:stroke .4s}
+  .hero.off .enso circle{stroke:#3a3936}
+  .hero .seal{display:inline-flex;align-items:center;gap:8px;font-size:12px;letter-spacing:.14em;
+    text-transform:uppercase;color:var(--muted);margin-bottom:26px}
+  .hero .seal i{width:8px;height:8px;border-radius:50%;background:var(--shu);box-shadow:0 0 10px var(--shu)}
+  .hero.off .seal i{background:var(--dim);box-shadow:none}
+  .hero .jp{position:absolute;right:62px;top:60px;font:500 26px/1 var(--mincho);color:rgba(255,255,255,.85);
+    writing-mode:vertical-rl;letter-spacing:.2em}
+  .hero.off .jp{color:rgba(255,255,255,.25)}
+  .hero h2{margin:0 0 6px;font-size:24px;font-weight:600;letter-spacing:-.3px;max-width:62%}
+  .hero p{margin:0;color:var(--muted);font-size:13.5px;max-width:60%}
 
-  /* servers */
-  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:22px}
-  .srv{position:relative;text-align:left;padding:14px;border-radius:16px;background:var(--card);
-    border:1.5px solid var(--line);transition:transform .12s,border-color .15s,background .15s}
+  h3{display:flex;align-items:baseline;gap:10px;font-size:11.5px;text-transform:uppercase;letter-spacing:.22em;
+    color:var(--muted);margin:0 0 12px 4px;font-weight:500}
+  h3 span{font:400 13px/1 var(--mincho);letter-spacing:.1em;color:var(--dim);text-transform:none}
+  h3::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent);align-self:center}
+
+  /* страны */
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:26px}
+  .srv{position:relative;text-align:left;padding:15px;border-radius:18px;overflow:hidden;
+    transition:transform .12s,border-color .2s,background .2s}
   .srv:active{transform:scale(.97)}
-  .srv.sel{border-color:var(--accent);background:linear-gradient(160deg,rgba(52,224,161,.12),var(--card) 70%)}
-  .srv .flag{font-size:28px;line-height:1;margin-bottom:10px;display:block}
-  .srv .name{font-weight:600}
-  .srv .meta{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);margin-top:2px}
-  .dot{width:7px;height:7px;border-radius:50%;background:#4b566b}
-  .dot.on{background:var(--accent);box-shadow:0 0 8px var(--accent)}
-  .dot.off{background:var(--danger)}
-  .srv .badge{position:absolute;top:12px;right:12px;font-size:11px;padding:2px 7px;border-radius:20px;
-    background:rgba(42,168,255,.15);color:var(--accent2);font-weight:600}
+  .srv.sel{border-color:rgba(226,65,43,.7);background:rgba(226,65,43,.07)}
+  .srv.sel::after{content:"";position:absolute;top:0;left:18px;width:22px;height:2px;background:var(--shu);border-radius:0 0 2px 2px}
+  .srv .flag{font-size:26px;line-height:1;margin-bottom:12px;display:block}
+  .srv .name{font-weight:600;font-size:15px}
+  .srv .meta{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-top:3px}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--dim)}
+  .dot.on{background:var(--matcha);box-shadow:0 0 8px var(--matcha)}
+  .dot.off{background:var(--shu)}
+  .srv .badge{position:absolute;top:13px;right:13px;font:500 11px/1 var(--mincho);padding:4px 6px;border-radius:6px;
+    color:var(--shu);border:1px solid rgba(226,65,43,.5)}
 
-  /* cards */
-  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px;margin-bottom:22px}
-  .card-head{display:flex;align-items:center;gap:10px;margin-bottom:14px}
-  .card-head .flag{font-size:24px}
-  .card-head b{font-size:16px}
-  .card-head small{display:block;color:var(--muted);font-size:12.5px}
-  .linkbox{font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;color:#b8c4d8;background:var(--bg);
-    border:1px dashed var(--line);border-radius:12px;padding:10px 12px;word-break:break-all;margin-bottom:12px}
+  /* карточки */
+  .card{border-radius:var(--r);padding:20px;margin-bottom:26px}
+  .card-head{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+  .card-head .flag{font-size:26px}
+  .card-head b{font-size:16px;font-weight:600}
+  .card-head small{display:block;color:var(--muted);font-size:12px;letter-spacing:.04em}
+  .linkbox{font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;color:#a9a7a1;
+    background:rgba(0,0,0,.45);border:1px solid var(--line);border-radius:14px;padding:12px 14px;
+    word-break:break-all;margin-bottom:14px}
   .row{display:flex;gap:10px}
-  .btn{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;height:48px;border-radius:14px;
-    font-weight:600;transition:transform .1s,opacity .15s}
+  .btn{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;height:50px;border-radius:15px;
+    font-weight:600;font-size:15px;transition:transform .1s,opacity .15s,background .2s}
   .btn:active{transform:scale(.97)}
-  .btn[disabled]{opacity:.55;pointer-events:none}
-  .btn.primary{background:linear-gradient(135deg,var(--accent),#22c7b4);color:#03140f}
-  .btn.ghost{background:var(--card2);border:1px solid var(--line)}
+  .btn[disabled]{opacity:.5;pointer-events:none}
+  .btn.primary{background:#f2f0ea;color:#0a0a0a;box-shadow:0 8px 24px rgba(255,255,255,.08)}
+  .btn.ghost{background:var(--glass2);border:1px solid var(--line2)}
   .btn.full{width:100%;flex:none}
-  .qr{display:grid;place-items:center;margin-top:14px;padding:14px;background:#fff;border-radius:16px}
-  .qr img,.qr canvas{display:block;max-width:100%;height:auto}
-  .traffic{margin-top:16px}
-  .traffic .t{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:6px}
-  .traffic .t b{color:var(--text);font-weight:600}
-  .bar{height:6px;background:var(--card2);border-radius:6px;overflow:hidden}
-  .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:6px}
-  .warn{margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(255,90,106,.1);color:#ffb3bb;font-size:13px}
-  .empty{text-align:center;padding:6px 0 2px}
-  .empty p{color:var(--muted);margin:0 0 14px}
+  .qr{display:grid;place-items:center;margin-top:14px;padding:16px;background:#f2f0ea;border-radius:18px;position:relative}
+  .qr::after{content:"楽";position:absolute;right:10px;bottom:8px;font:600 13px/1 var(--mincho);color:var(--shu)}
+  .traffic{margin-top:18px}
+  .traffic .t{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-bottom:8px;letter-spacing:.04em}
+  .traffic .t b{color:var(--text);font-weight:500}
+  .bar{height:3px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--shu);border-radius:3px}
+  .warn{margin-top:12px;padding:11px 13px;border-radius:12px;background:rgba(226,65,43,.1);
+    border:1px solid rgba(226,65,43,.3);color:#f3b4a9;font-size:13px}
+  .empty{text-align:center;padding:4px 0 2px}
+  .empty p{color:var(--muted);margin:0 0 16px;font-size:13.5px}
 
-  /* guide */
-  .seg{display:flex;background:var(--bg);border-radius:12px;padding:3px;margin-bottom:14px}
-  .seg button{flex:1;height:34px;border-radius:9px;font-size:13.5px;font-weight:600;color:var(--muted)}
-  .seg button.on{background:var(--card2);color:var(--text)}
+  /* инструкция */
+  .seg{display:flex;background:rgba(0,0,0,.4);border:1px solid var(--line);border-radius:13px;padding:3px;margin-bottom:16px}
+  .seg button{flex:1;height:34px;border-radius:10px;font-size:13px;font-weight:500;color:var(--muted);letter-spacing:.02em}
+  .seg button.on{background:var(--glass2);color:var(--text);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
   ol.steps{list-style:none;margin:0;padding:0;counter-reset:s}
-  ol.steps li{counter-increment:s;position:relative;padding:0 0 12px 36px;color:#cdd6e4}
-  ol.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:24px;height:24px;border-radius:8px;
-    background:var(--card2);color:var(--accent);font-size:12.5px;font-weight:700;display:grid;place-items:center}
-  ol.steps a{color:var(--accent2);text-decoration:none;font-weight:600}
+  ol.steps li{counter-increment:s;position:relative;padding:1px 0 14px 40px;color:#cfccc5;font-size:14px}
+  ol.steps li::before{content:counter(s,cjk-ideographic);position:absolute;left:0;top:-1px;width:26px;height:26px;
+    border-radius:8px;border:1px solid rgba(226,65,43,.45);color:var(--shu);
+    font:600 14px/24px var(--mincho);text-align:center}
+  ol.steps a{color:var(--text);text-decoration:underline;text-decoration-color:var(--shu);text-underline-offset:3px;font-weight:600}
 
-  /* states */
-  .center{text-align:center;padding:50px 10px}
-  .center .big{font-size:56px;margin-bottom:12px}
-  .center h2{margin:0 0 6px}
-  .center p{color:var(--muted);margin:0 0 22px}
-  .spinner{width:34px;height:34px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);
-    animation:spin .8s linear infinite;margin:80px auto}
+  /* состояния */
+  .center{text-align:center;padding:56px 10px}
+  .center .big{font:500 64px/1 var(--mincho);color:var(--shu);margin-bottom:18px}
+  .center h2{margin:0 0 8px;font-weight:600}
+  .center p{color:var(--muted);margin:0 0 24px}
+  .spinner{width:30px;height:30px;border-radius:50%;border:2px solid rgba(255,255,255,.08);border-top-color:var(--shu);
+    animation:spin .9s linear infinite;margin:90px auto}
   @keyframes spin{to{transform:rotate(360deg)}}
 
-  /* admin */
-  .user{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+  /* админка */
+  .user{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--line)}
   .user:last-child{border-bottom:0}
   .user .info{flex:1;min-width:0}
-  .user .info b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .user .info b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
   .user .info small{color:var(--muted)}
-  .pill{font-size:11.5px;padding:2px 8px;border-radius:20px;font-weight:600;margin-left:6px}
-  .pill.pending{background:rgba(255,181,71,.15);color:var(--warn)}
-  .pill.active{background:rgba(52,224,161,.14);color:var(--accent)}
-  .pill.blocked{background:rgba(255,90,106,.14);color:var(--danger)}
+  .pill{font-size:11px;padding:2px 8px;border-radius:20px;font-weight:500;margin-left:6px;letter-spacing:.03em}
+  .pill.pending{border:1px solid rgba(207,174,110,.45);color:var(--kin)}
+  .pill.active{border:1px solid rgba(159,194,126,.45);color:var(--matcha)}
+  .pill.blocked{border:1px solid rgba(226,65,43,.5);color:var(--shu)}
   .mini{height:34px;padding:0 12px;border-radius:10px;font-size:13px;font-weight:600}
-  .mini.ok{background:rgba(52,224,161,.15);color:var(--accent)}
-  .mini.no{background:rgba(255,90,106,.13);color:var(--danger)}
-  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}
-  .stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;text-align:center}
-  .stat b{display:block;font-size:22px}
-  .stat small{color:var(--muted);font-size:12px}
+  .mini.ok{background:#f2f0ea;color:#0a0a0a}
+  .mini.no{border:1px solid rgba(226,65,43,.5);color:var(--shu)}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:24px}
+  .stat{border-radius:18px;padding:14px 10px;text-align:center}
+  .stat b{display:block;font-size:24px;font-weight:600}
+  .stat small{color:var(--muted);font-size:11.5px;letter-spacing:.06em}
 
-  /* tabbar */
+  /* нижняя панель */
   .tabbar{position:fixed;left:16px;right:16px;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:6px;
-    padding:6px;border-radius:18px;background:rgba(17,24,39,.85);backdrop-filter:blur(14px);
-    -webkit-backdrop-filter:blur(14px);border:1px solid var(--line)}
-  .tabbar button{flex:1;height:44px;border-radius:13px;font-weight:600;font-size:14px;color:var(--muted);
-    display:flex;align-items:center;justify-content:center;gap:7px}
-  .tabbar button.on{background:var(--card2);color:var(--text)}
+    padding:6px;border-radius:20px;background:rgba(18,18,18,.6)}
+  .tabbar button{flex:1;height:46px;border-radius:15px;font-weight:500;font-size:14px;color:var(--muted);
+    display:flex;align-items:center;justify-content:center;gap:8px;letter-spacing:.02em}
+  .tabbar button.on{background:var(--glass2);color:var(--text);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+  .tabbar button.on svg{color:var(--shu)}
 
-  .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,20px);
-    opacity:0;background:#1f2a3f;border:1px solid var(--line);padding:10px 16px;border-radius:12px;font-weight:600;
+  .toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translate(-50%,20px);
+    opacity:0;background:rgba(20,20,20,.75);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+    border:1px solid var(--line2);padding:11px 18px;border-radius:14px;font-weight:500;
     font-size:14px;transition:all .25s;pointer-events:none;white-space:nowrap;z-index:10}
   .toast.show{opacity:1;transform:translate(-50%,0)}
 </style>
 </head>
 <body>
 
+<div class="kanji-mark">楽園</div>
 <header class="top">
-  <div class="logo">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/></svg>
-  </div>
-  <h1>Elysium VPN</h1>
-  <div class="avatar" id="avatar">·</div>
+  <div class="hanko">楽</div>
+  <div class="brand"><h1>ELYSIUM</h1><small>楽園 · VPN</small></div>
+  <div class="avatar glass" id="avatar">·</div>
 </header>
 
 <section id="s-loading"><div class="spinner"></div></section>
 
 <section id="s-outside" hidden>
-  <div class="center"><div class="big">📱</div><h2>Откройте в Telegram</h2>
+  <div class="center"><div class="big">門</div><h2>Откройте в Telegram</h2>
     <p>Это приложение работает только внутри бота.</p></div>
 </section>
 
 <section id="s-error" hidden>
-  <div class="center"><div class="big">⚠️</div><h2>Что-то пошло не так</h2>
+  <div class="center"><div class="big">乱</div><h2>Что-то пошло не так</h2>
     <p id="error-text"></p><button class="btn ghost full" onclick="evLoad()">Попробовать снова</button></div>
 </section>
 
 <section id="s-pending" hidden>
-  <div class="center"><div class="big">⏳</div><h2>Заявка на рассмотрении</h2>
+  <div class="center"><div class="big">待</div><h2>Заявка на рассмотрении</h2>
     <p>Администратор скоро откроет доступ — бот пришлёт сообщение.</p>
     <button class="btn ghost full" onclick="evLoad()">Проверить снова</button></div>
 </section>
 
 <section id="s-blocked" hidden>
-  <div class="center"><div class="big">⛔</div><h2>Доступ закрыт</h2>
+  <div class="center"><div class="big">閉</div><h2>Доступ закрыт</h2>
     <p>Обратитесь к администратору.</p></div>
 </section>
 
 <section id="s-main" hidden>
-  <div class="hero off" id="hero">
-    <div class="ring"></div>
-    <div class="shield">
-      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg>
-    </div>
+  <div class="hero glass off" id="hero">
+    <svg class="enso" viewBox="0 0 120 120" aria-hidden="true">
+      <circle cx="60" cy="60" r="44" stroke-width="7" stroke-dasharray="232 45" transform="rotate(-62 60 60)" opacity=".95"/>
+      <circle cx="60" cy="60" r="44" stroke-width="2.5" stroke-dasharray="210 67" transform="rotate(-50 60 60)" opacity=".5"/>
+    </svg>
+    <div class="jp" id="hero-jp">接続</div>
+    <div class="seal"><i></i><span id="hero-state">не подключено</span></div>
     <h2 id="hero-title">Выберите страну</h2>
     <p id="hero-sub">Ключ создаётся за пару секунд</p>
   </div>
 
-  <h3>Страны</h3>
+  <h3>Страны <span>国</span></h3>
   <div class="grid" id="servers"></div>
 
-  <div class="card" id="key-card"><div class="spinner" style="margin:20px auto"></div></div>
+  <div class="card glass" id="key-card"><div class="spinner" style="margin:20px auto"></div></div>
 
-  <h3>Как подключиться</h3>
-  <div class="card">
+  <h3>Как подключиться <span>案内</span></h3>
+  <div class="card glass">
     <div class="seg" id="seg">
       <button data-os="android" class="on">Android</button>
       <button data-os="ios">iPhone</button>
@@ -197,11 +236,11 @@
 
 <section id="s-admin" hidden>
   <div class="stats" id="stats"></div>
-  <h3>Пользователи</h3>
-  <div class="card" id="users" style="padding:4px 18px"></div>
+  <h3>Пользователи <span>仲間</span></h3>
+  <div class="card glass" id="users" style="padding:4px 18px"></div>
 </section>
 
-<nav class="tabbar" id="tabbar" hidden>
+<nav class="tabbar glass" id="tabbar" hidden>
   <button data-tab="main" class="on">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/></svg>VPN</button>
   <button data-tab="admin">
@@ -220,13 +259,13 @@ const GUIDES = {
     'Установите <a href="#" data-link="https://github.com/hiddify/hiddify-app/releases/latest">Hiddify</a> или <a href="#" data-link="https://github.com/2dust/v2rayNG/releases/latest">v2rayNG</a> (есть и в Google Play).',
     'Выберите страну выше и нажмите «Скопировать».',
     'В приложении нажмите «+» → «Добавить из буфера обмена».',
-    'Нажмите кнопку подключения. Готово 🎉'
+    'Нажмите кнопку подключения. Готово.'
   ],
   ios: [
     'Установите из App Store <b>Streisand</b>, <b>V2Box</b> или <b>Hiddify</b>.',
     'Выберите страну выше и нажмите «Скопировать».',
     'В приложении нажмите «+» → «Добавить из буфера» и разрешите VPN-профиль.',
-    'Включите переключатель. Готово 🎉'
+    'Включите переключатель. Готово.'
   ],
   pc: [
     'Скачайте <a href="#" data-link="https://github.com/hiddify/hiddify-app/releases/latest">Hiddify</a> (Windows, macOS, Linux) или <a href="#" data-link="https://github.com/2dust/v2rayN/releases/latest">v2rayN</a> (Windows).',
@@ -303,8 +342,8 @@ function renderServers(){
     const st = state.status[s.code];
     const dot = st === undefined ? '' : st ? 'on' : 'off';
     const label = st === undefined ? 'проверка…' : st ? 'онлайн' : 'недоступен';
-    return `<button class="srv ${s.code === state.selected ? 'sel' : ''}" data-code="${evEsc(s.code)}">
-      ${s.has_key ? '<span class="badge">ключ</span>' : ''}
+    return `<button class="srv glass ${s.code === state.selected ? 'sel' : ''}" data-code="${evEsc(s.code)}">
+      ${s.has_key ? '<span class="badge">鍵</span>' : ''}
       <span class="flag">${evEsc(s.flag || '🌐')}</span>
       <div class="name">${evEsc(s.name)}</div>
       <div class="meta"><span class="dot ${dot}"></span>${label}</div>
@@ -341,6 +380,7 @@ function evCardHead(s, sub){
 }
 function evSetHero(on, title, sub){
   $('#hero').classList.toggle('off', !on);
+  $('#hero-state').textContent = on ? 'ключ активен' : 'не подключено';
   $('#hero-title').textContent = title; $('#hero-sub').textContent = sub;
 }
 function renderKeyLoading(s){
@@ -383,7 +423,7 @@ function renderKey(s){
     ${k.enable ? '' : '<div class="warn">Ключ отключён — подключение работать не будет.</div>'}`;
 
   $('#copy').onclick = async () => {
-    if(await evCopy(k.link)){ evHaptic('success'); evToast('Ключ скопирован ✓'); }
+    if(await evCopy(k.link)){ evHaptic('success'); evToast('Скопировано · 写'); }
     else { evHaptic('error'); evToast('Не удалось скопировать'); }
   };
   $('#qrbtn').onclick = () => {
@@ -404,7 +444,7 @@ async function createKey(s){
   try {
     const r = await evApi('/api/key/' + encodeURIComponent(s.code), 'POST');
     state.keys[s.code] = r.key; s.has_key = true;
-    evHaptic('success'); evToast('Ключ создан 🎉');
+    evHaptic('success'); evToast('Ключ создан · 完了');
     renderServers(); renderKey(s);
   } catch(e){
     evHaptic('error'); evToast(e.message);
@@ -447,9 +487,9 @@ async function loadUsers(){
 
   const count = st => users.filter(u => u.status === st).length;
   $('#stats').innerHTML = `
-    <div class="stat"><b>${count('active')}</b><small>активных</small></div>
-    <div class="stat"><b style="color:var(--warn)">${count('pending')}</b><small>ждут</small></div>
-    <div class="stat"><b>${users.reduce((a, u) => a + u.keys, 0)}</b><small>ключей</small></div>`;
+    <div class="stat glass"><b>${count('active')}</b><small>активных</small></div>
+    <div class="stat glass"><b style="color:var(--kin)">${count('pending')}</b><small>ждут</small></div>
+    <div class="stat glass"><b>${users.reduce((a, u) => a + u.keys, 0)}</b><small>ключей</small></div>`;
 
   if(!users.length){ $('#users').innerHTML = '<p style="color:var(--muted);text-align:center">Пока никого нет</p>'; return; }
   $('#users').innerHTML = users.map(u => {
@@ -459,7 +499,7 @@ async function loadUsers(){
       if(u.status !== 'blocked') actions += `<button class="mini no" data-uid="${u.id}" data-act="block">${u.status === 'pending' ? 'Отклонить' : 'Блок'}</button>`;
     }
     return `<div class="user">
-      <div class="info"><b>${evEsc(u.name || 'Без имени')}${u.is_admin ? ' 👑' : ''}<span class="pill ${u.status}">${STATUS_RU[u.status] || u.status}</span></b>
+      <div class="info"><b>${evEsc(u.name || 'Без имени')}${u.is_admin ? ' <span style="font-family:var(--mincho);color:var(--shu)">主</span>' : ''}<span class="pill ${u.status}">${STATUS_RU[u.status] || u.status}</span></b>
         <small>${u.username ? '@' + evEsc(u.username) + ' · ' : ''}ключей: ${u.keys}</small></div>
       <div class="row" style="gap:6px;flex:none">${actions}</div>
     </div>`;
@@ -487,7 +527,7 @@ window.addEventListener('unhandledrejection', e => showFatal((e.reason && e.reas
 /* ---------- init ---------- */
 if(tg){
   tg.ready(); tg.expand();
-  try { tg.setHeaderColor('#090d16'); tg.setBackgroundColor('#090d16'); } catch(e){}
+  try { tg.setHeaderColor('#070707'); tg.setBackgroundColor('#070707'); if(tg.setBottomBarColor) tg.setBottomBarColor('#070707'); } catch(e){}
 }
 evLoad();
 </script>
