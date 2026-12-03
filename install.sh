@@ -288,6 +288,14 @@ start_bot() {
   warn "Сертификат пока не получен. Проверьте домен и подождите 5 минут: cd $APP_DIR && docker compose logs caddy"
 }
 
+enable_autoupdate() {
+  chmod +x "$APP_DIR/update.sh"
+  printf '%s\n' "# Elysium VPN: проверка обновлений каждые 5 минут" \
+    "*/5 * * * * root bash $APP_DIR/update.sh" >/etc/cron.d/elysiumvpn-update
+  chmod 644 /etc/cron.d/elysiumvpn-update
+  ok "Автообновление включено: изменения из GitHub применяются сами (лог: /var/log/elysiumvpn-update.log)"
+}
+
 # ================= режимы =================
 mode_main() {
   echo -e "\n${B}Установка основного сервера: VPN + бот${N}\n"
@@ -323,6 +331,7 @@ EOF
   upsert_server "$(server_entry "$COUNTRY_CODE" "$COUNTRY_FLAG" "$COUNTRY_NAME" \
     "http://127.0.0.1:$PANEL_PORT/$PANEL_PATH" "$API_TOKEN" "$INBOUND_ID" "$SERVER_IP")"
   start_bot
+  enable_autoupdate
 
   cat >"$INFO_FILE" <<EOF
 Elysium VPN — данные основного сервера
@@ -395,6 +404,7 @@ mode_update() {
   fetch_app
   (cd "$APP_DIR" && docker compose up -d --build >/tmp/elysium-build.log 2>&1) || die "Ошибка (лог: /tmp/elysium-build.log)"
   ok "Бот обновлён"
+  enable_autoupdate
 }
 
 main() {

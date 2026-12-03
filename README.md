@@ -36,7 +36,8 @@ bash <(curl -fsSL https://raw.githubusercontent.com/7vvwfbvwkh-art/elysiumvpn/ma
 
 | Что | Команда |
 |---|---|
-| Обновить бота | установщик → пункт 4 |
+| Обновить бота | само, каждые 5 минут (или установщик → пункт 4) |
+| Журнал обновлений | `cat /var/log/elysiumvpn-update.log` |
 | Посмотреть пароли и адреса | `cat /root/elysiumvpn-info.txt` |
 | Логи бота | `cd /opt/elysiumvpn && docker compose logs -f bot` |
 | Перезапустить бота | `cd /opt/elysiumvpn && docker compose restart` |
