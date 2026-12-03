@@ -1,4 +1,13 @@
-{$DOMAIN}:{$HTTPS_PORT:443} {
+{$DOMAIN}:{$HTTPS_PORT:8443} {
 	encode gzip
-	reverse_proxy bot:8080
+
+	# Панель 3x-ui этого сервера (секретный путь) — через HTTPS
+	handle /{$PANEL_PATH:__no_panel__}* {
+		reverse_proxy 127.0.0.1:{$PANEL_PORT:1}
+	}
+
+	# Мини-приложение и его API
+	handle {
+		reverse_proxy 127.0.0.1:8080
+	}
 }

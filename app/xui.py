@@ -1,4 +1,4 @@
-"""Клиент для API панели 3x-ui (MHSanaei/3x-ui)."""
+"""Клиент для API панели 3x-ui v3 (MHSanaei/3x-ui), авторизация по API-токену."""
 import asyncio
 import json
 import logging
@@ -14,6 +14,15 @@ log = logging.getLogger(__name__)
 
 class XUIError(Exception):
     pass
+
+
+def _as_obj(value) -> dict:
+    """Панель v3 отдаёт settings/streamSettings объектом, старые версии — строкой."""
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, str) and value.strip():
+        return json.loads(value)
+    return {}
 
 
 def build_vless_link(inbound: dict, host: str, uuid: str, flow: str, remark: str) -> str:
@@ -74,8 +83,6 @@ class XUIClient:
     def __init__(self, server: Server):
         self.server = server
         self._session: aiohttp.ClientSession | None = None
-        self._lock = asyncio.Lock()
-        self._logged_in = False
         self._inbound: dict | None = None
         self._inbound_at = 0.0
 
@@ -86,8 +93,9 @@ class XUIClient:
     def _get_session(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
             self._session = aiohttp.ClientSession(
-                cookie_jar=aiohttp.CookieJar(unsafe=True),  # нужно, если панель открыта по IP
                 timeout=aiohttp.ClientTimeout(total=15),
+                headers={"Authorization": f"Bearer {self.server.api_token}",
+                         "Accept": "application/json"},
             )
         return self._session
 
@@ -95,51 +103,28 @@ class XUIClient:
         if self._session and not self._session.closed:
             await self._session.close()
 
-    async def _login(self) -> None:
-        url = f"{self.server.panel_url}/login"
-        try:
-            async with self._get_session().post(
-                url, data={"username": self.server.username, "password": self.server.password},
-                ssl=self._ssl,
-            ) as r:
-                data = await r.json(content_type=None)
-        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as e:
-            raise XUIError(f"[{self.server.code}] панель недоступна: {e}") from e
-        if not data.get("success"):
-            raise XUIError(f"[{self.server.code}] панель не приняла логин/пароль")
-        self._logged_in = True
-
     async def _call(self, method: str, path: str, **kwargs):
         url = f"{self.server.panel_url}{path}"
-        for attempt in (1, 2):
-            if not self._logged_in:
-                async with self._lock:
-                    if not self._logged_in:
-                        await self._login()
-            try:
-                async with self._get_session().request(
-                    method, url, ssl=self._ssl, allow_redirects=False, **kwargs
-                ) as r:
-                    status = r.status
-                    text = await r.text()
-            except (aiohttp.ClientError, asyncio.TimeoutError) as e:
-                raise XUIError(f"[{self.server.code}] панель недоступна: {e}") from e
+        try:
+            async with self._get_session().request(
+                method, url, ssl=self._ssl, allow_redirects=False, **kwargs
+            ) as r:
+                status = r.status
+                text = await r.text()
+        except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+            raise XUIError(f"[{self.server.code}] панель недоступна: {e}") from e
 
-            # Сессия протухла: панель отвечает редиректом/404/HTML вместо JSON
-            if status in (301, 302, 307, 401, 403, 404) and attempt == 1:
-                self._logged_in = False
-                continue
-            try:
-                data = json.loads(text)
-            except ValueError:
-                if attempt == 1:
-                    self._logged_in = False
-                    continue
-                raise XUIError(f"[{self.server.code}] неожиданный ответ панели (HTTP {status})")
-            if not data.get("success"):
-                raise XUIError(f"[{self.server.code}] {data.get('msg') or 'ошибка панели'}")
-            return data.get("obj")
-        raise XUIError(f"[{self.server.code}] не удалось авторизоваться в панели")
+        if status == 401:
+            raise XUIError(f"[{self.server.code}] панель не приняла API-токен")
+        if status == 404:
+            raise XUIError(f"[{self.server.code}] адрес не найден (HTTP 404) — проверьте panel_url")
+        try:
+            data = json.loads(text)
+        except ValueError:
+            raise XUIError(f"[{self.server.code}] неожиданный ответ панели (HTTP {status})") from None
+        if not data.get("success"):
+            raise XUIError(f"[{self.server.code}] {data.get('msg') or 'ошибка панели'}")
+        return data.get("obj")
 
     # ---- inbound ----
     async def get_inbound(self, force: bool = False) -> dict:
@@ -150,12 +135,15 @@ class XUIClient:
             raise XUIError(f"[{self.server.code}] inbound {self.server.inbound_id} не найден")
         if obj.get("protocol") != "vless":
             raise XUIError(f"[{self.server.code}] inbound {self.server.inbound_id} должен быть VLESS")
-        obj["_stream"] = json.loads(obj.get("streamSettings") or "{}")
+        obj["_stream"] = _as_obj(obj.get("streamSettings"))
         self._inbound, self._inbound_at = obj, time.monotonic()
         return obj
 
     async def flow(self) -> str:
-        stream = (await self.get_inbound())["_stream"]
+        inbound = await self.get_inbound()
+        stream = inbound["_stream"]
+        if inbound.get("disableFlow"):
+            return ""
         if stream.get("network", "tcp") == "tcp" and stream.get("security") in ("reality", "tls"):
             return "xtls-rprx-vision"
         return ""
@@ -165,18 +153,15 @@ class XUIClient:
         return build_vless_link(inbound, self.server.host, uuid, await self.flow(), remark)
 
     # ---- клиенты ----
-    def _settings(self, client: dict) -> dict:
-        return {"id": self.server.inbound_id, "settings": json.dumps({"clients": [client]})}
-
     async def add_client(self, client: dict) -> None:
-        await self._call("POST", "/panel/api/inbounds/addClient", json=self._settings(client))
+        await self._call("POST", "/panel/api/clients/add",
+                         json={"client": client, "inboundIds": [self.server.inbound_id]})
 
-    async def update_client(self, client: dict) -> None:
-        await self._call("POST", f"/panel/api/inbounds/updateClient/{client['id']}",
-                         json=self._settings(client))
+    async def set_enabled(self, email: str, enable: bool) -> None:
+        await self._call("POST", f"/panel/api/clients/update/{quote(email)}", json={"enable": enable})
 
     async def get_traffic(self, email: str) -> dict | None:
-        return await self._call("GET", f"/panel/api/inbounds/getClientTraffics/{quote(email)}")
+        return await self._call("GET", f"/panel/api/clients/traffic/{quote(email)}")
 
     async def is_online(self) -> bool:
         try:

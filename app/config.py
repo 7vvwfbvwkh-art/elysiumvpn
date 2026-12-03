@@ -14,8 +14,7 @@ class Server:
     name: str            # название для пользователей: «Нидерланды»
     flag: str            # эмодзи-флаг
     panel_url: str       # адрес панели 3x-ui вместе с webBasePath
-    username: str
-    password: str
+    api_token: str       # API-токен панели (x-ui setting -getApiToken)
     inbound_id: int      # ID VLESS-подключения в панели
     host: str            # IP или домен сервера, который попадёт в ключ
     verify_ssl: bool = False
@@ -55,8 +54,7 @@ def load_settings() -> Settings:
             name=item["name"],
             flag=item.get("flag", ""),
             panel_url=item["panel_url"].rstrip("/"),
-            username=item["username"],
-            password=item["password"],
+            api_token=item["api_token"],
             inbound_id=int(item["inbound_id"]),
             host=item["host"],
             verify_ssl=bool(item.get("verify_ssl", False)),

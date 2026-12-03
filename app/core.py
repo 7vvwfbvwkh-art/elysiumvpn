@@ -74,7 +74,7 @@ class VPNService:
             if not client:
                 continue
             try:
-                await client.update_client(self._client_payload(key, await client.flow(), enable))
+                await client.set_enabled(key["email"], enable)
             except XUIError as e:
                 log.warning("Не удалось обновить ключ %s: %s", key["email"], e)
 
@@ -101,7 +101,9 @@ class VPNService:
             "totalGB": self.settings.traffic_limit_gb * 1024 ** 3,
             "expiryTime": 0,
             "enable": enable,
+            "tgId": int(key["email"].split("_")[0][2:]),
             "subId": key["sub_id"],
+            "comment": "elysiumvpn",
             "reset": 0,
         }
 
