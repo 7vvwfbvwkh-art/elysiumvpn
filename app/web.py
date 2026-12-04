@@ -1,8 +1,10 @@
 """HTTP-сервер: отдаёт мини-приложение и его API."""
 import logging
+import time
 
 from aiohttp import web
 
+from . import texts
 from .auth import validate_init_data
 from .config import BASE_DIR
 from .core import AccessDenied, UnknownServer, VPNService
@@ -94,6 +96,25 @@ def create_web_app(svc: VPNService) -> web.Application:
             return _err(404, "Пользователь не найден")
         return web.json_response({"ok": True, "user": svc.public_user(user)})
 
+    async def admin_invite(request: web.Request):
+        require_admin(request)
+        days = int(request.match_info["days"])
+        if not 0 < days <= 3650:
+            return _err(400, "Неверный срок")
+        return web.json_response(await svc.create_invite(request["tg"]["id"], days))
+
+    async def admin_invites(request: web.Request):
+        require_admin(request)
+        rows = await svc.db.list_invites()
+        now = time.time()
+        out = []
+        for r in rows:
+            state = "used" if r["used_by"] else ("expired" if r["expires_at"] <= now else "free")
+            out.append({"code": r["code"], "days": r["days"], "state": state,
+                        "who": (r["used_name"] or "") + (f" @{r['used_username']}" if r["used_username"] else ""),
+                        "valid_text": texts.fmt_date(r["expires_at"])})
+        return web.json_response({"invites": out})
+
     async def invoice(request: web.Request):
         days = int(request.match_info["days"])
         link = await svc.invoice_link(request["tg"]["id"], days)
@@ -112,5 +133,7 @@ def create_web_app(svc: VPNService) -> web.Application:
     app.router.add_post("/api/key/{code}", create_key)
     app.router.add_get("/api/admin/users", admin_users)
     app.router.add_post(r"/api/admin/users/{uid:\d+}/{action}", admin_action)
+    app.router.add_post(r"/api/admin/invite/{days:\d+}", admin_invite)
+    app.router.add_get("/api/admin/invites", admin_invites)
     app.router.add_post(r"/api/invoice/{days:\d+}", invoice)
     return app

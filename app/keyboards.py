@@ -35,3 +35,12 @@ def admin_request_kb(tg_id: int) -> InlineKeyboardMarkup:
          InlineKeyboardButton(text="✦ Навсегда", callback_data=f"adm:grant:{tg_id}:0")],
         [InlineKeyboardButton(text="Отклонить", callback_data=f"adm:block:{tg_id}:0")],
     ])
+
+
+def invite_kb(link: str) -> InlineKeyboardMarkup:
+    from urllib.parse import quote
+    text = quote("Приглашаю тебя в Elysium VPN ✦ доступ на месяц")
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="✦ Отправить приглашение",
+                             url=f"https://t.me/share/url?url={quote(link, safe='')}&text={text}"),
+    ]])

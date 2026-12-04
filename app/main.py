@@ -4,7 +4,7 @@ import logging
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.types import BotCommand, MenuButtonWebApp, WebAppInfo
+from aiogram.types import BotCommand, BotCommandScopeChat, MenuButtonWebApp, WebAppInfo
 from aiohttp import web
 
 from .bot import build_router
@@ -41,6 +41,16 @@ async def main() -> None:
             BotCommand(command="vpn", description="Открыть Elysium"),
             BotCommand(command="premium", description="Мой Premium"),
         ])
+        for admin_id in settings.admin_ids:   # админу — ещё и /invite в меню
+            try:
+                await bot.set_my_commands([
+                    BotCommand(command="start", description="Главная"),
+                    BotCommand(command="vpn", description="Открыть Elysium"),
+                    BotCommand(command="invite", description="Пригласить человека на месяц"),
+                    BotCommand(command="users", description="Участники"),
+                ], scope=BotCommandScopeChat(chat_id=admin_id))
+            except Exception as e:  # noqa: BLE001
+                logging.warning("Команды админа: %s", e)
         await bot.set_chat_menu_button(
             menu_button=MenuButtonWebApp(text="Elysium", web_app=WebAppInfo(url=settings.webapp_url)))
         await bot.set_my_short_description(

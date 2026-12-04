@@ -269,6 +269,16 @@
 
 <section id="s-admin" hidden>
   <div class="stats" id="stats"></div>
+  <h3>Пригласить <span>招待</span></h3>
+  <div class="card glass" style="padding:16px 18px">
+    <p style="margin:0 0 12px;color:var(--muted);font-size:14px">Одноразовая ссылка: человек нажимает «Start» и сразу получает Premium. Ссылка действует 7 дней.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="mini gold" data-inv="30">✦ На месяц</button>
+      <button class="mini gold" data-inv="7">Неделя</button>
+      <button class="mini gold" data-inv="365">Год</button>
+    </div>
+    <div id="invites" style="margin-top:10px"></div>
+  </div>
   <h3>Пользователи <span>仲間</span></h3>
   <div class="card glass" id="users" style="padding:4px 18px"></div>
 </section>
@@ -549,7 +559,7 @@ $('#guide').addEventListener('click', e => {
 function switchTab(tab){
   state.tab = tab;
   document.querySelectorAll('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-  if(tab === 'admin'){ evShow('#s-admin'); loadUsers(); }
+  if(tab === 'admin'){ evShow('#s-admin'); loadUsers(); loadInvites(); }
   else evShow('#s-main');
 }
 $('#tabbar').addEventListener('click', e => {
@@ -596,6 +606,29 @@ $('#users').addEventListener('click', async e => {
     loadUsers();
   } catch(err){ evHaptic('error'); evToast(err.message); b.disabled = false; }
 });
+
+/* ---------- приглашения ---------- */
+const INV_RU = { free: 'ждёт', used: 'принято', expired: 'истекло' };
+async function loadInvites(){
+  let list;
+  try { list = (await evApi('/api/admin/invites')).invites; } catch(e){ return; }
+  $('#invites').innerHTML = list.slice(0, 6).map(i => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:6px 0;border-top:1px solid rgba(255,255,255,.06)">
+    <span>${i.days} дн · ${i.state === 'used' ? evEsc(i.who || 'принято') : 'до ' + evEsc(i.valid_text)}</span>
+    <span class="pill ${i.state === 'used' ? 'active' : (i.state === 'free' ? 'pending' : 'expired')}">${INV_RU[i.state]}</span></div>`).join('');
+}
+document.querySelectorAll('button[data-inv]').forEach(b => b.addEventListener('click', async () => {
+  b.disabled = true;
+  try {
+    const inv = await evApi('/api/admin/invite/' + b.dataset.inv, 'POST');
+    await evCopy(inv.link);
+    evHaptic('success'); evToast('Ссылка создана и скопирована · 金');
+    const share = 'https://t.me/share/url?url=' + encodeURIComponent(inv.link) +
+      '&text=' + encodeURIComponent('Приглашаю тебя в Elysium VPN ✦');
+    if(tg && tg.openTelegramLink) tg.openTelegramLink(share); else window.open(share);
+    loadInvites();
+  } catch(err){ evHaptic('error'); evToast(err.message); }
+  b.disabled = false;
+}));
 
 /* ---------- ошибки: показываем на экране, чтобы было что прислать ---------- */
 function showFatal(msg){

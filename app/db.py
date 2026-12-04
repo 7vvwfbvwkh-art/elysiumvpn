@@ -20,6 +20,15 @@ CREATE TABLE IF NOT EXISTS keys (
     created_at  INTEGER NOT NULL,
     PRIMARY KEY (tg_id, server_code)
 );
+CREATE TABLE IF NOT EXISTS invites (
+    code       TEXT PRIMARY KEY,
+    days       INTEGER NOT NULL,
+    created_by INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,      -- до когда ссылкой можно воспользоваться
+    used_by    INTEGER,
+    used_at    INTEGER
+);
 """
 
 
@@ -118,3 +127,28 @@ class Database:
             "VALUES (?, ?, ?, ?, ?, ?)",
             (tg_id, code, uuid, email, sub_id, int(time.time())))
         await self.conn.commit()
+
+    # ---- приглашения ----
+    async def add_invite(self, code: str, days: int, created_by: int, valid_until: int) -> None:
+        await self.conn.execute(
+            "INSERT INTO invites (code, days, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
+            (code, days, created_by, int(time.time()), valid_until))
+        await self.conn.commit()
+
+    async def get_invite(self, code: str) -> dict | None:
+        return await self._one("SELECT * FROM invites WHERE code = ?", code)
+
+    async def claim_invite(self, code: str, tg_id: int) -> bool:
+        """Атомарно занять приглашение. True — если оно было свободно и не просрочено."""
+        now = int(time.time())
+        cur = await self.conn.execute(
+            "UPDATE invites SET used_by = ?, used_at = ? WHERE code = ? AND used_by IS NULL AND expires_at > ?",
+            (tg_id, now, code, now))
+        await self.conn.commit()
+        return cur.rowcount == 1
+
+    async def list_invites(self, limit: int = 20) -> list[dict]:
+        return await self._all("""
+            SELECT i.*, u.full_name AS used_name, u.username AS used_username
+            FROM invites i LEFT JOIN users u ON u.tg_id = i.used_by
+            ORDER BY i.created_at DESC LIMIT ?""", limit)

@@ -133,3 +133,25 @@ def premium_status(user: dict, can_buy: bool, month: int, year: int) -> str:
             prices.append(f"• 1 год — <b>{year} ⭐</b>")
         text += "\n<b>Продление</b>\n" + "\n".join(prices)
     return text
+
+
+# ---------- приглашения ----------
+def invite_created(link: str, days: int, valid_text: str) -> str:
+    return (f"{HEADER}\n\n✦ <b>Приглашение на {plan_title(days)}</b>\n"
+            f"<blockquote>{esc(link)}</blockquote>\n"
+            f"Отправьте ссылку человеку. Ссылка одноразовая и работает до {valid_text}.\n"
+            f"Как только он нажмёт «Start», доступ откроется сам, без вашего подтверждения.")
+
+
+def invite_welcome(name: str, user: dict) -> str:
+    return (f"{HEADER}\n\n"
+            f"<b>{esc(name)}</b>, вас пригласили в Elysium.\n"
+            f"{premium_block(user)}\n"
+            f"Откройте приложение, выберите страну и подключайтесь.")
+
+
+INVITE_ERRORS = {
+    "used": "Это приглашение уже использовано. Попросите у администратора новое.",
+    "expired": "Срок действия приглашения истёк. Попросите у администратора новое.",
+    "invalid": "Приглашение не найдено. Проверьте ссылку.",
+}

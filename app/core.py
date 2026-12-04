@@ -18,6 +18,7 @@ from .xui import XUIClient, XUIError
 log = logging.getLogger(__name__)
 DAY = 86400
 REMIND_BEFORE = 3 * DAY
+INVITE_TTL = 7 * DAY   # сколько живёт неиспользованная ссылка-приглашение
 FOREVER = 4102444800   # «без срока» в ответе клуба (владелец)
 
 
@@ -171,6 +172,46 @@ class VPNService:
         if notify:
             await self._send(tg_id, texts.granted(user, days), open_app_kb(self.settings.webapp_url))
         return user
+
+    # ---------- приглашения ----------
+    async def bot_username(self) -> str:
+        if not getattr(self, "_bot_username", None):
+            self._bot_username = (await self.bot.get_me()).username
+        return self._bot_username
+
+    async def create_invite(self, admin_id: int, days: int = 30) -> dict:
+        if not self.is_admin(admin_id):
+            raise AccessDenied("Только для администратора")
+        code = secrets.token_urlsafe(9).replace("-", "x").replace("_", "y")
+        valid_until = int(time.time()) + INVITE_TTL
+        await self.db.add_invite(code, days, admin_id, valid_until)
+        link = f"https://t.me/{await self.bot_username()}?start=inv_{code}"
+        return {"code": code, "days": days, "link": link, "valid_until": valid_until,
+                "valid_text": texts.fmt_date(valid_until)}
+
+    async def use_invite(self, code: str, tg_id: int, username: str | None, full_name: str) -> tuple[str, dict | None]:
+        """Активировать приглашение. Возвращает (результат, пользователь):
+        ok | used | expired | invalid | blocked | admin"""
+        inv = await self.db.get_invite(code)
+        if not inv:
+            return "invalid", None
+        if self.is_admin(tg_id):
+            return "admin", None
+        if inv["used_by"] is not None:
+            return ("ok_again" if inv["used_by"] == tg_id else "used"), None
+        if inv["expires_at"] <= time.time():
+            return "expired", None
+        user, _ = await self.db.upsert_user(tg_id, username, full_name, "pending")
+        if user["status"] == "blocked":
+            return "blocked", None
+        if not await self.db.claim_invite(code, tg_id):
+            return "used", None
+        user = await self.grant(tg_id, inv["days"], notify=False)
+        who = f"{texts.esc(full_name)}" + (f" @{texts.esc(username)}" if username else "")
+        await self._send(inv["created_by"],
+                         f"✦ По вашему приглашению вошёл <b>{who}</b>\n"
+                         f"Premium до {texts.fmt_date(user['expires_at']) if user['expires_at'] else '∞'}")
+        return "ok", user
 
     async def block(self, tg_id: int) -> dict | None:
         user = await self.db.get_user(tg_id)

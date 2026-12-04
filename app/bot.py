@@ -3,12 +3,12 @@ import logging
 from pathlib import Path
 
 from aiogram import F, Router
-from aiogram.filters import Command, CommandStart
+from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import CallbackQuery, FSInputFile, Message, PreCheckoutQuery
 
 from . import texts
 from .core import AccessDenied, VPNService
-from .keyboards import buy_kb, buy_rows, club_kb, open_app_kb
+from .keyboards import buy_kb, buy_rows, club_kb, invite_kb, open_app_kb
 
 log = logging.getLogger(__name__)
 WELCOME_IMG = Path(__file__).parent / "assets" / "welcome.jpg"
@@ -35,8 +35,16 @@ def build_router(svc: VPNService) -> Router:
         await m.answer(text, reply_markup=markup)
 
     @router.message(CommandStart())
-    async def start(m: Message):
+    async def start(m: Message, command: CommandObject):
         u = m.from_user
+        arg = (command.args or "").strip()
+        if arg.startswith("inv_"):
+            result, user = await svc.use_invite(arg[4:], u.id, u.username, u.full_name)
+            if result == "ok":
+                await send_card(m, texts.invite_welcome(u.first_name or "друг", user), open_app_kb(url))
+                return
+            if result in texts.INVITE_ERRORS:
+                await m.answer(texts.INVITE_ERRORS[result])
         user = await svc.register(u.id, u.username, u.full_name)
         name = u.first_name or "друг"
         if user["status"] == "active":
@@ -87,6 +95,16 @@ def build_router(svc: VPNService) -> Router:
                          f"{' @' + html.escape(r['username']) if r['username'] else ''} · {exp}")
         await m.answer("✦ <b>Участники Elysium</b>\n" + texts.LINE + "\n" + "\n".join(lines) +
                        "\n\nСроки удобнее менять во вкладке «Админка».", reply_markup=open_app_kb(url))
+
+    @router.message(Command("invite"))
+    async def invite(m: Message, command: CommandObject):
+        if not svc.is_admin(m.from_user.id):
+            return
+        arg = (command.args or "").strip()
+        days = int(arg) if arg.isdigit() and 0 < int(arg) <= 3650 else 30
+        inv = await svc.create_invite(m.from_user.id, days)
+        await m.answer(texts.invite_created(inv["link"], days, inv["valid_text"]),
+                       reply_markup=invite_kb(inv["link"]), disable_web_page_preview=True)
 
     # ---------- админ: заявки ----------
     @router.callback_query(F.data.startswith("adm:"))
